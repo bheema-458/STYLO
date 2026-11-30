@@ -11,6 +11,7 @@ import {
   Layers,
   ShoppingBag,
   RotateCcw,
+  Warehouse,
   LogOut,
   Menu,
   X,
@@ -232,6 +233,11 @@ function AdminDashboard() {
       name: "Product Variants",
       path: "/admin/product-variants",
       icon: Layers,
+    },
+    {
+       name: "Inventory Management",
+       path: "/admin/inventory",
+       icon: Warehouse,
     },
     {
       name: "Order Management",

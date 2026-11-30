@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -10,6 +10,7 @@ import {
   Package,
   Layers,
   ShoppingBag,
+  Warehouse,
   LogOut,
   Menu,
   X,
@@ -22,13 +23,47 @@ import {
 import { adminApi } from "../../api";
 import "./AdminOrders.css";
 
+const PAGE_SIZE = 50;
+
 const ORDER_STATUSES = [
   "pending",
   "confirmed",
   "processing",
   "shipped",
+  "out_for_delivery",
   "delivered",
   "cancelled",
+];
+
+const STATUS_LABELS = {
+  pending: "Pending",
+  confirmed: "Confirmed",
+  processing: "Processing",
+  shipped: "Shipped",
+  out_for_delivery: "Out for Delivery",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+
+const PAYMENT_STATUS_LABELS = {
+  pending: "Pending",
+  paid: "Paid",
+  failed: "Failed",
+  partially_refunded: "Partially Refunded",
+  refunded: "Refunded",
+};
+
+const NAVIGATION_ITEMS = [
+  { name: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
+  { name: "Customers", path: "/admin/customers", icon: Users },
+  { name: "Categories", path: "/admin/categories", icon: Tags },
+  { name: "Colors", path: "/admin/colors", icon: Palette },
+  { name: "Sizes", path: "/admin/sizes", icon: Ruler },
+  { name: "Product Management", path: "/admin/products", icon: Package },
+  { name: "Product Variants", path: "/admin/product-variants", icon: Layers },
+  {name: "Inventory Management", path: "/admin/inventory", icon: Warehouse, },
+  { name: "Order Management", path: "/admin/orders", icon: ShoppingBag },
+  { name: "Return & Exchange", path: "/admin/returns", icon: Package },
 ];
 
 function AdminOrders() {
@@ -41,103 +76,105 @@ function AdminOrders() {
 
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [totalOrders, setTotalOrders] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [expandedOrder, setExpandedOrder] = useState(null);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
-  // Admin authentication check
+  const formatPrice = (value) =>
+    Number(value || 0).toLocaleString("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 2,
+    });
+
+  const formatDate = (value) => {
+    if (!value) return "-";
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "-";
+
+    return date.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const handleUnauthorized = useCallback(() => {
+    localStorage.removeItem("admin_access");
+    localStorage.removeItem("admin_refresh");
+    window.dispatchEvent(new Event("authChanged"));
+    navigate("/admin/login", { replace: true });
+  }, [navigate]);
+
+  const fetchOrders = useCallback(
+    async (page = 1, searchValue = "") => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await adminApi.get("orders/admin/all/", {
+          params: {
+            page,
+            page_size: PAGE_SIZE,
+            q: searchValue.trim(),
+          },
+        });
+
+        const data = response.data;
+        const orderList = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.results)
+            ? data.results
+            : [];
+
+        const count = Array.isArray(data) ? data.length : Number(data?.count || 0);
+
+        setOrders(orderList);
+        setTotalOrders(count);
+        setTotalPages(Math.max(1, Math.ceil(count / PAGE_SIZE)));
+        setCurrentPage(page);
+      } catch (err) {
+        console.error("ADMIN ORDERS FETCH ERROR:", err);
+
+        if ([401, 403].includes(err.response?.status)) {
+          handleUnauthorized();
+          return;
+        }
+
+        setError(
+          err.response?.data?.detail ||
+            err.response?.data?.error ||
+            "Unable to load orders. Please try again."
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [handleUnauthorized]
+  );
+
   useEffect(() => {
     if (!localStorage.getItem("admin_access")) {
       navigate("/admin/login", { replace: true });
+      return;
     }
-  }, [navigate]);
 
-  const handleUnauthorized = () => {
-    localStorage.removeItem("admin_access");
-    localStorage.removeItem("admin_refresh");
+    const timer = setTimeout(() => {
+      fetchOrders(1, search);
+    }, search.trim() ? 400 : 0);
 
-    window.dispatchEvent(new Event("authChanged"));
-    navigate("/admin/login", { replace: true });
-  };
+    return () => clearTimeout(timer);
+  }, [fetchOrders, navigate, search]);
 
-  // Fetch orders from backend
-  const fetchOrders = useCallback(async (page = 1) => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await adminApi.get("orders/admin/all/", {
-        params: { page },
-      });
-
-      const data = response.data;
-
-      if (Array.isArray(data.results)) {
-        setOrders(data.results);
-        setTotalOrders(data.count || 0);
-        setTotalPages(
-          Math.max(1, Math.ceil((data.count || 0) / 10))
-        );
-      } else if (Array.isArray(data)) {
-        setOrders(data);
-        setTotalOrders(data.length);
-        setTotalPages(1);
-      } else {
-        setOrders([]);
-        setTotalOrders(0);
-        setTotalPages(1);
-      }
-
-      setCurrentPage(page);
-    } catch (err) {
-      console.error("ADMIN ORDERS FETCH ERROR:", err);
-
-      if (
-        err.response?.status === 401 ||
-        err.response?.status === 403
-      ) {
-        handleUnauthorized();
-        return;
-      }
-
-      setError(
-        err.response?.data?.detail ||
-        "Unable to load orders. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchOrders(1);
-  }, [fetchOrders]);
-
-  // Search current loaded orders
-  const filteredOrders = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-
-    if (!keyword) return orders;
-
-    return orders.filter((order) => {
-      return (
-        String(order.order_number || "").toLowerCase().includes(keyword) ||
-        String(order.full_name || "").toLowerCase().includes(keyword) ||
-        String(order.phone_number || "").toLowerCase().includes(keyword) ||
-        String(order.status || "").toLowerCase().includes(keyword)
-      );
-    });
-  }, [orders, search]);
-
-  // Update order status
   const handleStatusChange = async (order, newStatus) => {
     if (!newStatus || newStatus === order.status) return;
 
+    const statusLabel = STATUS_LABELS[newStatus] || newStatus;
     const confirmed = window.confirm(
-      `Change order ${order.order_number} to "${newStatus}"?`
+      `Change order ${order.order_number} to "${statusLabel}"?`
     );
 
     if (!confirmed) return;
@@ -151,39 +188,24 @@ function AdminOrders() {
         { status: newStatus }
       );
 
-      await fetchOrders(currentPage);
+      await fetchOrders(currentPage, search);
 
       window.alert("Order status updated successfully.");
     } catch (err) {
       console.error("ORDER STATUS UPDATE ERROR:", err);
 
-      if (
-        err.response?.status === 401 ||
-        err.response?.status === 403
-      ) {
+      if ([401, 403].includes(err.response?.status)) {
         handleUnauthorized();
         return;
       }
 
       setError(
         err.response?.data?.detail ||
-        err.response?.data?.error ||
-        "Unable to update order status."
+          err.response?.data?.error ||
+          "Unable to update order status."
       );
     } finally {
       setUpdatingOrderId(null);
-    }
-  };
-
-  const handlePrevious = () => {
-    if (currentPage > 1) {
-      fetchOrders(currentPage - 1);
-    }
-  };
-
-  const handleNext = () => {
-    if (currentPage < totalPages) {
-      fetchOrders(currentPage + 1);
     }
   };
 
@@ -192,57 +214,41 @@ function AdminOrders() {
 
     localStorage.removeItem("admin_access");
     localStorage.removeItem("admin_refresh");
-
     window.dispatchEvent(new Event("authChanged"));
     navigate("/admin/login", { replace: true });
   };
 
-  const formatPrice = (value) =>
-    `₹${Number(value || 0).toFixed(2)}`;
-
-  const formatDate = (value) => {
-    if (!value) return "-";
-
-    return new Date(value).toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+  const handlePrevious = () => {
+    if (currentPage > 1) {
+      fetchOrders(currentPage - 1, search);
+    }
   };
 
-  const navigationItems = [
-    { name: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
-    { name: "Customers", path: "/admin/customers", icon: Users },
-    { name: "Categories", path: "/admin/categories", icon: Tags },
-    { name: "Colors", path: "/admin/colors", icon: Palette },
-    { name: "Sizes", path: "/admin/sizes", icon: Ruler },
-    { name: "Product Management", path: "/admin/products", icon: Package },
-    { name: "Product Variants", path: "/admin/product-variants", icon: Layers },
-    { name: "Order Management", path: "/admin/orders", icon: ShoppingBag },
-  ];
+  const handleNext = () => {
+    if (currentPage < totalPages) {
+      fetchOrders(currentPage + 1, search);
+    }
+  };
 
   return (
     <div className="admin-dashboard admin-orders-layout">
       <button
         type="button"
         className="admin-mobile-menu"
-        onClick={() => setSidebarOpen(!sidebarOpen)}
+        onClick={() => setSidebarOpen((prev) => !prev)}
+        aria-label={sidebarOpen ? "Close navigation" : "Open navigation"}
       >
         {sidebarOpen ? <X /> : <Menu />}
       </button>
 
-      <aside
-        className={`admin-sidebar ${
-          sidebarOpen ? "sidebar-open" : ""
-        }`}
-      >
+      <aside className={`admin-sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
         <div className="admin-logo">
           <h2>STYLO</h2>
           <span>ADMIN PANEL</span>
         </div>
 
         <nav className="admin-navigation">
-          {navigationItems.map((item) => {
+          {NAVIGATION_ITEMS.map((item) => {
             const Icon = item.icon;
 
             return (
@@ -272,6 +278,11 @@ function AdminOrders() {
       </aside>
 
       <main className="admin-main-content">
+        {/* Back to Dashboard */}
+        <Link to="/admin/dashboard" className="orders-back-link">
+          <ChevronLeft size={18} />
+          Back to Dashboard
+        </Link>
         <header className="admin-topbar">
           <div>
             <h2>Order Management</h2>
@@ -294,10 +305,10 @@ function AdminOrders() {
             <button
               type="button"
               className="admin-refresh-button"
-              onClick={() => fetchOrders(currentPage)}
+              onClick={() => fetchOrders(currentPage, search)}
               disabled={loading}
             >
-              Refresh Orders
+              {loading ? "Refreshing..." : "Refresh Orders"}
             </button>
           </div>
 
@@ -322,45 +333,43 @@ function AdminOrders() {
             <div className="admin-orders-panel-heading">
               <div>
                 <h3>Customer Orders</h3>
-                <p>Search by order number, customer, phone or status.</p>
+                <p>Search by order number, customer name, email or phone.</p>
               </div>
             </div>
 
             <form
               className="admin-orders-search"
-              onSubmit={(e) => e.preventDefault()}
+              onSubmit={(event) => event.preventDefault()}
             >
               <Search size={18} />
 
               <input
-                type="text"
+                type="search"
                 placeholder="Search orders..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label="Search customer orders"
               />
 
               {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                >
+                <button type="button" onClick={() => setSearch("")}>
                   Clear
                 </button>
               )}
             </form>
 
             {error && (
-              <div className="admin-orders-error">{error}</div>
+              <div className="admin-orders-error" role="alert">
+                {error}
+              </div>
             )}
 
             <div className="admin-orders-table-wrapper">
               {loading ? (
+                <div className="admin-orders-message">Loading orders...</div>
+              ) : orders.length === 0 ? (
                 <div className="admin-orders-message">
-                  Loading orders...
-                </div>
-              ) : filteredOrders.length === 0 ? (
-                <div className="admin-orders-message">
-                  {search ? "No matching orders found." : "No orders found."}
+                  {search.trim() ? "No matching orders found." : "No orders found."}
                 </div>
               ) : (
                 <table className="admin-orders-table">
@@ -377,89 +386,95 @@ function AdminOrders() {
                   </thead>
 
                   <tbody>
-                    {filteredOrders.map((order) => (
-                      <tr key={order.id}>
-                        <td>
-                          <strong className="admin-order-number">
-                            {order.order_number}
-                          </strong>
-                        </td>
+                    {orders.map((order) => {
+                      const paymentStatus = String(
+                        order.payment_status || "pending"
+                      ).toLowerCase();
 
-                        <td>
-                          <div className="admin-order-customer">
-                            <strong>{order.full_name}</strong>
-                            <span>{order.phone_number}</span>
-                          </div>
-                        </td>
+                      const orderStatus = String(
+                        order.status || "pending"
+                      ).toLowerCase();
 
-                        <td>{formatDate(order.created_at)}</td>
+                      const isTerminal = ["cancelled", "delivered"].includes(
+                        orderStatus
+                      );
 
-                        <td className="admin-order-amount">
-                          {formatPrice(order.total_amount)}
-                        </td>
+                      return (
+                        <tr key={order.id}>
+                          <td>
+                            <strong className="admin-order-number">
+                              {order.order_number || `#${order.id}`}
+                            </strong>
+                          </td>
 
-                        <td>
-                          <span
-                            className={`admin-payment-badge ${
-                              (order.payment_status || "pending").toLowerCase()
-                            }`}
-                          >
-                            {order.payment_status || "pending"}
-                          </span>
-                        </td>
+                          <td>
+                            <div className="admin-order-customer">
+                              <strong>{order.full_name || "-"}</strong>
+                              <span>{order.phone_number || "-"}</span>
+                            </div>
+                          </td>
 
-                        <td>
-                          <select
-                            className={`admin-order-status-select ${
-                              order.status
-                            }`}
-                            value={order.status}
-                            disabled={
-                              updatingOrderId === order.id ||
-                              order.status === "cancelled" ||
-                              order.status === "delivered"
-                            }
-                            onChange={(e) =>
-                              handleStatusChange(order, e.target.value)
-                            }
-                          >
-                            {ORDER_STATUSES.map((status) => (
-                              <option key={status} value={status}>
-                                {status.charAt(0).toUpperCase() +
-                                  status.slice(1)}
-                              </option>
-                            ))}
-                          </select>
+                          <td>{formatDate(order.created_at)}</td>
 
-                          {updatingOrderId === order.id && (
-                            <small className="admin-updating-text">
-                              Updating...
-                            </small>
-                          )}
-                        </td>
+                          <td className="admin-order-amount">
+                            {formatPrice(order.total_amount)}
+                          </td>
 
-                        <td>
-                          <button
-                            type="button"
-                            className="admin-view-order-button"
-                            onClick={() =>
-                              setExpandedOrder(
-                                expandedOrder === order.id ? null : order.id
-                              )
-                            }
-                          >
-                            <Eye size={15} />
-                            {expandedOrder === order.id ? "Hide" : "View"}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                          <td>
+                            <span className={`admin-payment-badge ${paymentStatus}`}>
+                              {PAYMENT_STATUS_LABELS[paymentStatus] ||
+                                order.payment_status ||
+                                "Pending"}
+                            </span>
+                          </td>
+
+                          <td>
+                            <select
+                              className={`admin-order-status-select ${orderStatus}`}
+                              value={orderStatus}
+                              disabled={updatingOrderId === order.id || isTerminal}
+                              onChange={(event) =>
+                                handleStatusChange(order, event.target.value)
+                              }
+                              aria-label={`Update status for order ${order.order_number || order.id}`}
+                            >
+                              {ORDER_STATUSES.map((status) => (
+                                <option key={status} value={status}>
+                                  {STATUS_LABELS[status]}
+                                </option>
+                              ))}
+                            </select>
+
+                            {updatingOrderId === order.id && (
+                              <small className="admin-updating-text">
+                                Updating...
+                              </small>
+                            )}
+                          </td>
+
+                          <td>
+                            <button
+                              type="button"
+                              className="admin-view-order-button"
+                              onClick={() =>
+                                navigate(`/admin/orders/${order.id}`, {
+                                  state: { order },
+                                })
+                              }
+                            >
+                              <Eye size={15} />
+                              View Details
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
             </div>
 
-            {!loading && orders.length > 0 && (
+            {!loading && totalOrders > 0 && (
               <div className="admin-orders-pagination">
                 <button
                   type="button"
@@ -484,75 +499,6 @@ function AdminOrders() {
                 </button>
               </div>
             )}
-
-            {expandedOrder !== null &&
-              orders
-                .filter((order) => order.id === expandedOrder)
-                .map((order) => (
-                  <div className="admin-order-detail" key={order.id}>
-                    <div className="admin-order-detail-heading">
-                      <div>
-                        <span>ORDER DETAILS</span>
-                        <h3>{order.order_number}</h3>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setExpandedOrder(null)}
-                      >
-                        Close
-                      </button>
-                    </div>
-
-                    <div className="admin-order-detail-grid">
-                      <div>
-                        <h4>Delivery Address</h4>
-                        <p>{order.full_name}</p>
-                        <p>{order.phone_number}</p>
-                        <p>{order.address}</p>
-                        <p>
-                          {order.city}, {order.state} - {order.pincode}
-                        </p>
-                      </div>
-
-                      <div>
-                        <h4>Order Summary</h4>
-                        <p>Subtotal: {formatPrice(order.subtotal)}</p>
-                        <p>Shipping: {formatPrice(order.shipping_charge)}</p>
-                        <p>
-                          Payment: {order.payment_status || "pending"}
-                        </p>
-                        <strong>
-                          Total: {formatPrice(order.total_amount)}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <h4 className="admin-order-products-title">
-                      Ordered Products
-                    </h4>
-
-                    <div className="admin-order-products">
-                      {(order.items || []).map((item) => (
-                        <div className="admin-order-product" key={item.id}>
-                          <div>
-                            <strong>{item.product_name}</strong>
-                            <p>
-                              Size: {item.size || "-"} | Color:{" "}
-                              {item.color || "-"} | Quantity: {item.quantity}
-                            </p>
-                          </div>
-
-                          <strong>{formatPrice(item.total_price)}</strong>
-                        </div>
-                      ))}
-
-                      {(!order.items || order.items.length === 0) && (
-                        <p>No product details available.</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
           </div>
         </section>
       </main>

@@ -1,5 +1,6 @@
-
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { adminApi } from "../../api";
 import "./SizeManagement.css";
 
@@ -10,6 +11,8 @@ const initialForm = {
 };
 
 function SizeManagement() {
+  const navigate = useNavigate();
+
   const [sizes, setSizes] = useState([]);
   const [form, setForm] = useState(initialForm);
 
@@ -208,6 +211,14 @@ function SizeManagement() {
 
   return (
     <div className="size-management">
+      <button
+  type="button"
+  className="size-back-btn"
+  onClick={() => navigate("/admin/dashboard")}
+>
+  <ArrowLeft size={18} />
+  Back to Dashboard
+</button>
       <div className="size-management-header">
         <div>
           <span className="admin-page-label">

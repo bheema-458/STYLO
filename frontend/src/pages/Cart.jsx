@@ -70,6 +70,66 @@ const isValidCartItem = (item) => {
 };
 
 // ========================================
+// ICONS (MATCHING WISHLIST / HOME NAVBAR)
+// ========================================
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="10.8" cy="10.8" r="6.8" />
+      <path d="m16 16 5 5" />
+    </svg>
+  );
+}
+
+function CartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 3h2l2.2 12.1a2 2 0 0 0 2 1.7h8.9a2 2 0 0 0 1.9-1.5L22 8H6" />
+      <circle cx="10" cy="21" r="1" />
+      <circle cx="18" cy="21" r="1" />
+    </svg>
+  );
+}
+
+function HeartIcon({ filled = false }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className={filled ? "heart-filled" : ""}
+    >
+      <path d="M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.3 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+    </svg>
+  );
+}
+
+function UserIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </svg>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m6 6 12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+// ========================================
 // MEMOIZED CART ITEM ROW
 // ========================================
 
@@ -224,38 +284,177 @@ const CartItemRow = memo(function CartItemRow({
 });
 
 // ========================================
-// NAVBAR COMPONENT
+// NAVBAR COMPONENT (WISHLIST / HOME STYLE)
 // ========================================
 
-function CartNavbar({ totalItemsCount, onBack }) {
+function CartNavbar({
+  totalItemsCount,
+  wishlistCount,
+  search,
+  onSearchChange,
+  onSearchSubmit,
+  authChecked,
+  profile,
+  profileMenu,
+  setProfileMenu,
+  mobileMenu,
+  setMobileMenu,
+  onLogout,
+}) {
   return (
-    <header className="cart-navbar">
-      <div className="cart-navbar-left">
-        <button
-          type="button"
-          className="cart-back-btn"
-          onClick={onBack}
-          aria-label="Go back"
-        >
-          <span aria-hidden="true">←</span>
-          <span>Back</span>
-        </button>
-
-        <Link to="/" className="stylo-brand-logo" aria-label="STYLO Home">
-          <span className="stylo-brand-mark">STYLO</span>
-          <span className="stylo-brand-tag">ATELIER</span>
-        </Link>
+    <>
+      <div className="announcement-bar">
+        <p>
+          ✦ FREE SHIPPING ON ORDERS ABOVE ₹1,999 ✦
+          <span> Discover your style with STYLO</span>
+        </p>
       </div>
 
-      <nav className="cart-navbar-right" aria-label="Cart navigation">
-        <Link to="/products" className="cart-nav-link">
-          Collection
-        </Link>
-        <Link to="/cart" className="cart-nav-pill">
-          Bag ({totalItemsCount})
-        </Link>
-      </nav>
-    </header>
+      <header className="stylo-navbar">
+        <div className="navbar-inner">
+          <Link to="/" className="stylo-logo emerald-logo">
+            <span className="logo-wordmark">
+              STYLO<span className="logo-dot">.</span>
+            </span>
+            <small>THE ART OF DRESSING</small>
+          </Link>
+
+          <nav className={`desktop-nav ${mobileMenu ? "nav-open" : ""}`}>
+            <Link to="/" onClick={() => setMobileMenu(false)}>
+              Home
+            </Link>
+            <Link to="/#categories" onClick={() => setMobileMenu(false)}>
+              Categories
+            </Link>
+            <Link to="/#trending" onClick={() => setMobileMenu(false)}>
+              New Arrivals
+            </Link>
+            <Link to="/#smart-outfit" onClick={() => setMobileMenu(false)}>
+              Smart Outfit
+            </Link>
+            <Link to="/#about" onClick={() => setMobileMenu(false)}>
+              About
+            </Link>
+          </nav>
+
+          <form className="navbar-search" onSubmit={onSearchSubmit}>
+            <SearchIcon />
+            <input
+              type="search"
+              placeholder="Search dresses, accessories..."
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+            <button type="submit">Search</button>
+          </form>
+
+          <div className="navbar-actions">
+            <Link
+              to={profile ? "/wishlist" : "/login"}
+              state={profile ? undefined : { from: { pathname: "/wishlist" } }}
+              className="icon-button"
+              aria-label="Wishlist"
+              title="Wishlist"
+            >
+              <HeartIcon filled={Boolean(profile && wishlistCount > 0)} />
+              {profile && wishlistCount > 0 && (
+                <span className="icon-count">{wishlistCount}</span>
+              )}
+            </Link>
+
+            <Link
+              to="/cart"
+              className="icon-button cart-active-icon"
+              aria-label="Shopping cart"
+              title="Shopping cart"
+            >
+              <CartIcon />
+              {profile && totalItemsCount > 0 && (
+                <span className="icon-count">{totalItemsCount}</span>
+              )}
+            </Link>
+
+            {!authChecked ? (
+              <span className="signin-button">
+                <UserIcon />
+                <span>Loading...</span>
+              </span>
+            ) : profile ? (
+              <div className="profile-wrapper">
+                <button
+                  className="profile-button"
+                  type="button"
+                  onClick={() => setProfileMenu((prev) => !prev)}
+                  aria-expanded={profileMenu}
+                >
+                  <UserIcon />
+                  <span>Account</span>
+                </button>
+
+                {profileMenu && (
+                  <div className="profile-dropdown">
+                    <p>
+                      Hello,{" "}
+                      {profile.first_name ||
+                        profile.username ||
+                        profile.email ||
+                        "Customer"}
+                    </p>
+                    <Link to="/profile" onClick={() => setProfileMenu(false)}>
+                      My Profile
+                    </Link>
+                    <Link to="/addresses" onClick={() => setProfileMenu(false)}>
+                      My Addresses
+                    </Link>
+                    <Link to="/my-orders" onClick={() => setProfileMenu(false)}>
+                      My Orders
+                    </Link>
+                    <Link to="/wishlist" onClick={() => setProfileMenu(false)}>
+                      My Wishlist
+                    </Link>
+                    <Link to="/cart" onClick={() => setProfileMenu(false)}>
+                      My Cart
+                    </Link>
+                    <button type="button" onClick={onLogout}>
+                      Logout
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link
+                to="/login"
+                state={{ from: { pathname: "/cart" } }}
+                className="signin-button"
+              >
+                <UserIcon />
+                <span>Sign In</span>
+              </Link>
+            )}
+
+            <button
+              type="button"
+              className="mobile-menu-button"
+              onClick={() => setMobileMenu((prev) => !prev)}
+              aria-label="Toggle navigation"
+            >
+              {mobileMenu ? <CloseIcon /> : <MenuIcon />}
+            </button>
+          </div>
+        </div>
+
+        <form className="mobile-search" onSubmit={onSearchSubmit}>
+          <SearchIcon />
+          <input
+            type="search"
+            placeholder="Search your style..."
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+          <button type="submit">Search</button>
+        </form>
+      </header>
+    </>
   );
 }
 
@@ -277,13 +476,111 @@ function Cart() {
   const [couponApplied, setCouponApplied] = useState(false);
   const [couponMessage, setCouponMessage] = useState("");
 
-  const handleBack = useCallback(() => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate("/products");
-    }
+  // NAVBAR STATES
+  const [search, setSearch] = useState("");
+  const [authChecked, setAuthChecked] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const [profileMenu, setProfileMenu] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [wishlistCount, setWishlistCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    const checkUserAuth = async () => {
+      const accessToken = localStorage.getItem("user_access");
+      if (!accessToken) {
+        if (active) {
+          setProfile(null);
+          setAuthChecked(true);
+          setProfileMenu(false);
+          setWishlistCount(0);
+        }
+        return;
+      }
+
+      setAuthChecked(false);
+      try {
+        const response = await api.get("auth/profile/");
+        if (active) {
+          setProfile(response.data);
+        }
+      } catch (err) {
+        if (active) {
+          setProfile(null);
+          setProfileMenu(false);
+          if (err.response?.status === 401) {
+            localStorage.removeItem("user_access");
+            localStorage.removeItem("user_refresh");
+          }
+        }
+      } finally {
+        if (active) {
+          setAuthChecked(true);
+        }
+      }
+    };
+
+    checkUserAuth();
+    window.addEventListener("authChanged", checkUserAuth);
+    window.addEventListener("profileUpdated", checkUserAuth);
+
+    return () => {
+      active = false;
+      window.removeEventListener("authChanged", checkUserAuth);
+      window.removeEventListener("profileUpdated", checkUserAuth);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const fetchWishlistCount = async () => {
+      if (!profile || !localStorage.getItem("user_access")) {
+        if (active) setWishlistCount(0);
+        return;
+      }
+
+      try {
+        const response = await api.get("wishlist/");
+        const data = response.data;
+        const items = Array.isArray(data)
+          ? data
+          : data?.items || data?.results || [];
+        if (active) setWishlistCount(items.length);
+      } catch {
+        if (active) setWishlistCount(0);
+      }
+    };
+
+    fetchWishlistCount();
+    return () => {
+      active = false;
+    };
+  }, [profile]);
+
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem("user_access");
+    localStorage.removeItem("user_refresh");
+    setProfile(null);
+    setAuthChecked(true);
+    setProfileMenu(false);
+    setWishlistCount(0);
+    window.dispatchEvent(new Event("authChanged"));
+    navigate("/", { replace: true });
   }, [navigate]);
+
+  const handleSearchSubmit = useCallback(
+    (event) => {
+      event.preventDefault();
+      setMobileMenu(false);
+      const query = search.trim();
+      navigate(
+        query ? `/?search=${encodeURIComponent(query)}#trending` : "/#trending"
+      );
+    },
+    [navigate, search]
+  );
 
   const requireLogin = useCallback(() => {
     const token = localStorage.getItem("user_access");
@@ -535,6 +832,21 @@ function Cart() {
     navigate("/checkout");
   };
 
+  const navbarProps = {
+    totalItemsCount,
+    wishlistCount,
+    search,
+    onSearchChange: setSearch,
+    onSearchSubmit: handleSearchSubmit,
+    authChecked,
+    profile,
+    profileMenu,
+    setProfileMenu,
+    mobileMenu,
+    setMobileMenu,
+    onLogout: handleLogout,
+  };
+
   // ========================================
   // STATES: LOADING / ERROR / EMPTY
   // ========================================
@@ -542,7 +854,7 @@ function Cart() {
   if (loading) {
     return (
       <main className="cart-page">
-        <CartNavbar totalItemsCount={0} onBack={handleBack} />
+        <CartNavbar {...navbarProps} />
         <div className="cart-empty">
           <h2>Loading your shopping bag...</h2>
           <p>Please wait while we fetch your cart.</p>
@@ -554,7 +866,7 @@ function Cart() {
   if (error && cartItems.length === 0) {
     return (
       <main className="cart-page">
-        <CartNavbar totalItemsCount={0} onBack={handleBack} />
+        <CartNavbar {...navbarProps} />
         <div className="cart-empty">
           <h2>Unable to load your cart</h2>
           <p>{error}</p>
@@ -573,13 +885,13 @@ function Cart() {
   if (cartItems.length === 0) {
     return (
       <main className="cart-page">
-        <CartNavbar totalItemsCount={0} onBack={handleBack} />
+        <CartNavbar {...navbarProps} />
         <div className="cart-empty">
           <div className="cart-empty-icon">♡</div>
           <span>YOUR STYLO BAG</span>
           <h1>Your cart is waiting for something beautiful</h1>
           <p>
-            You haven&apos;t added anything to your shopping bag yet.
+            You haven't added anything to your shopping bag yet.
             Discover your favourite styles and make them yours.
           </p>
           <Link to="/products" className="cart-primary-btn">
@@ -596,10 +908,7 @@ function Cart() {
 
   return (
     <main className="cart-page">
-      <CartNavbar
-        totalItemsCount={totalItemsCount}
-        onBack={handleBack}
-      />
+      <CartNavbar {...navbarProps} />
 
       <div className="cart-heading">
         <span>YOUR STYLO BAG</span>

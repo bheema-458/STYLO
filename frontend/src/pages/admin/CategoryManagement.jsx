@@ -1,5 +1,6 @@
-
 import { useEffect, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { adminApi } from "../../api";
 import "./CategoryManagement.css";
 
@@ -13,7 +14,10 @@ const initialForm = {
 };
 
 function CategoryManagement() {
-  const [categories, setCategories] = useState([]);
+
+  const navigate = useNavigate();
+
+  const [categories, setCategories] = useState([]);;
   const [form, setForm] = useState(initialForm);
 
   const [editingCategory, setEditingCategory] = useState(null);
@@ -28,6 +32,7 @@ function CategoryManagement() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
 
   // Convert Django media path into full image URL
   const getImageUrl = (image) => {
@@ -244,6 +249,16 @@ function CategoryManagement() {
 
   return (
     <div className="category-management">
+      {/* Back to Dashboard */}
+
+<button
+  type="button"
+  className="category-back-btn"
+  onClick={() => navigate("/admin/dashboard")}
+>
+  <ArrowLeft size={18} />
+  Back to Dashboard
+</button>
 
       {/* Page Header */}
       <div className="category-management-header">

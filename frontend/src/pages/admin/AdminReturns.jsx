@@ -1,635 +1,1100 @@
 
-import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
-  Users,
-  Tags,
-  Palette,
-  Ruler,
-  Package,
-  Layers,
-  ShoppingBag,
-  RotateCcw,
-  LogOut,
-  Menu,
-  X,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Check,
-  XCircle,
-  RefreshCw,
+    Search,
+    RefreshCw,
+    Eye,
+    CheckCircle,
+    XCircle,
+    Clock,
+    Package,
+    RotateCcw,
+    ArrowLeftRight,
+    IndianRupee,
+    ChevronLeft,
+    ChevronRight,
+    X,
+    CalendarDays,
+    User,
+    ShoppingBag,
+    FileText,
+    AlertCircle,
 } from "lucide-react";
 
 import { adminApi } from "../../api";
 import "./AdminReturns.css";
 
+
 const RETURN_STATUSES = [
-  "requested",
-  "approved",
-  "rejected",
-  "completed",
+    "all",
+    "requested",
+    "approved",
+    "rejected",
+    "completed",
 ];
 
+const getStatusLabel = (status) => {
+    const labels = {
+        requested: "Requested",
+        approved: "Approved",
+        rejected: "Rejected",
+        completed: "Completed",
+    };
+
+    return labels[status] || status || "Unknown";
+};
+
+const formatDate = (date) => {
+    if (!date) return "—";
+
+    return new Date(date).toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+};
+
+const formatAmount = (amount) => {
+    const value = Number(amount || 0);
+
+    return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 2,
+    }).format(value);
+};
+
+const getCustomerName = (item) => {
+    return (
+        item.order?.full_name ||
+        item.user?.full_name ||
+        item.user?.username ||
+        item.user?.email ||
+        "Customer"
+    );
+};
+
+const getOrderNumber = (item) => {
+    return item.order?.order_number || `#${item.order || item.id}`;
+};
+
+
 function AdminReturns() {
-  const navigate = useNavigate();
-  const location = useLocation();
 
-  const [returns, setReturns] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+    const navigate = useNavigate();
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+    const [returns, setReturns] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [actionLoading, setActionLoading] = useState(false);
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalReturns, setTotalReturns] = useState(0);
+    const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [updatingId, setUpdatingId] = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
+    const [statusFilter, setStatusFilter] = useState("all");
 
-  useEffect(() => {
-    if (!localStorage.getItem("admin_access")) {
-      navigate("/admin/login", { replace: true });
-    }
-  }, [navigate]);
+    const [page, setPage] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
 
-  const handleUnauthorized = useCallback(() => {
-    localStorage.removeItem("admin_access");
-    localStorage.removeItem("admin_refresh");
-    window.dispatchEvent(new Event("authChanged"));
-    navigate("/admin/login", { replace: true });
-  }, [navigate]);
+    const [expandedId, setExpandedId] = useState(null);
 
-  const fetchReturns = useCallback(
-    async (page = 1, selectedStatus = statusFilter) => {
-      try {
-        setLoading(true);
+    const [selectedReturn, setSelectedReturn] = useState(null);
+    const [modalStatus, setModalStatus] = useState("");
+    const [adminNote, setAdminNote] = useState("");
+
+    const [error, setError] = useState("");
+    const [success, setSuccess] = useState("");
+
+    const pageSize = 50;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+
+
+    // --------------------------------------------------
+    // SEARCH DEBOUNCE
+    // --------------------------------------------------
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(search.trim());
+            setPage(1);
+        }, 400);
+
+        return () => clearTimeout(timer);
+    }, [search]);
+
+
+    // --------------------------------------------------
+    // AUTH ERROR HANDLING
+    // --------------------------------------------------
+
+    const handleAuthError = (err) => {
+
+        const statusCode = err?.response?.status;
+
+        if (statusCode === 401 || statusCode === 403) {
+
+            localStorage.removeItem("admin_access");
+            localStorage.removeItem("admin_refresh");
+
+            navigate("/admin/login");
+
+            return true;
+        }
+
+        return false;
+    };
+
+
+    // --------------------------------------------------
+    // FETCH RETURNS
+    // --------------------------------------------------
+
+    const fetchReturns = async () => {
+
+        try {
+
+            setLoading(true);
+            setError("");
+
+            const params = {
+                page,
+            };
+
+            if (statusFilter !== "all") {
+                params.status = statusFilter;
+            }
+
+            if (debouncedSearch) {
+                params.q = debouncedSearch;
+            }
+
+            const response = await adminApi.get(
+                "orders/admin/returns/",
+                { params }
+            );
+
+            const responseData = response.data;
+
+            const results = Array.isArray(responseData)
+                ? responseData
+                : responseData.results || [];
+
+            setReturns(results);
+
+            setTotalCount(
+                Array.isArray(responseData)
+                    ? results.length
+                    : responseData.count || 0
+            );
+
+        } catch (err) {
+
+            if (handleAuthError(err)) return;
+
+            setError(
+                err.response?.data?.error ||
+                "Unable to load return requests. Please try again."
+            );
+
+        } finally {
+
+            setLoading(false);
+        }
+    };
+
+
+    useEffect(() => {
+        fetchReturns();
+    }, [page, statusFilter, debouncedSearch]);
+
+
+    // --------------------------------------------------
+    // APPROVE / REJECT MODAL
+    // --------------------------------------------------
+
+    const openActionModal = (returnItem, action) => {
+
+        setSelectedReturn(returnItem);
+        setModalStatus(action);
+        setAdminNote("");
         setError("");
         setSuccess("");
+    };
 
-        const params = { page };
 
-        if (selectedStatus !== "all") {
-          params.status = selectedStatus;
+    const closeActionModal = () => {
+
+        if (actionLoading) return;
+
+        setSelectedReturn(null);
+        setModalStatus("");
+        setAdminNote("");
+    };
+
+
+    // --------------------------------------------------
+    // UPDATE RETURN STATUS
+    // --------------------------------------------------
+
+    const handleUpdateReturn = async () => {
+
+        if (!selectedReturn) return;
+
+        if (modalStatus === "rejected" && !adminNote.trim()) {
+            setError("Please enter a reason before rejecting this request.");
+            return;
         }
 
-        const response = await adminApi.get("orders/admin/returns/", {
-          params,
-        });
+        try {
 
-        const data = response.data;
+            setActionLoading(true);
+            setError("");
 
-        if (Array.isArray(data.results)) {
-          setReturns(data.results);
-          setTotalReturns(data.count || 0);
-          setTotalPages(
-            Math.max(1, Math.ceil((data.count || 0) / 10))
-          );
-        } else if (Array.isArray(data)) {
-          setReturns(data);
-          setTotalReturns(data.length);
-          setTotalPages(1);
-        } else {
-          setReturns([]);
-          setTotalReturns(0);
-          setTotalPages(1);
+            await adminApi.patch(
+                `orders/admin/returns/${selectedReturn.id}/`,
+                {
+                    status: modalStatus,
+                    admin_note: adminNote.trim(),
+                }
+            );
+
+            setSuccess(
+                `Return request ${modalStatus} successfully.`
+            );
+
+            closeActionModal();
+
+            await fetchReturns();
+
+        } catch (err) {
+
+            if (handleAuthError(err)) return;
+
+            setError(
+                err.response?.data?.error ||
+                "Unable to update return request."
+            );
+
+        } finally {
+
+            setActionLoading(false);
         }
+    };
 
-        setCurrentPage(page);
-      } catch (err) {
-        console.error("ADMIN RETURNS FETCH ERROR:", err);
 
-        if (
-          err.response?.status === 401 ||
-          err.response?.status === 403
-        ) {
-          handleUnauthorized();
-          return;
-        }
+    // --------------------------------------------------
+    // STATS
+    // --------------------------------------------------
 
-        setError(
-          err.response?.data?.detail ||
-            err.response?.data?.error ||
-            "Unable to load return requests."
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [statusFilter, handleUnauthorized]
-  );
+    const requestedCount = returns.filter(
+        (item) => item.status === "requested"
+    ).length;
 
-  useEffect(() => {
-    fetchReturns(1, statusFilter);
-  }, [fetchReturns, statusFilter]);
+    const approvedCount = returns.filter(
+        (item) => item.status === "approved"
+    ).length;
 
-  const handleReview = async (returnRequest, newStatus) => {
-    if (returnRequest.status !== "requested") {
-      window.alert("This return request has already been reviewed.");
-      return;
-    }
+    const rejectedCount = returns.filter(
+        (item) => item.status === "rejected"
+    ).length;
 
-    let adminNote = "";
 
-    if (newStatus === "rejected") {
-      adminNote = window.prompt(
-        "Enter the reason for rejecting this return request:"
-      );
-
-      if (adminNote === null) return;
-
-      adminNote = adminNote.trim();
-
-      if (!adminNote) {
-        window.alert("Admin note is required when rejecting a return.");
-        return;
-      }
-    } else {
-      const confirmed = window.confirm(
-        `Approve return request #${returnRequest.id}?`
-      );
-
-      if (!confirmed) return;
-    }
-
-    try {
-      setUpdatingId(returnRequest.id);
-      setError("");
-      setSuccess("");
-
-      const payload = {
-        status: newStatus,
-        admin_note: adminNote,
-      };
-
-      const response = await adminApi.patch(
-        `orders/admin/returns/${returnRequest.id}/`,
-        payload
-      );
-
-      setSuccess(
-        response.data?.message ||
-          `Return request ${newStatus} successfully.`
-      );
-
-      await fetchReturns(currentPage, statusFilter);
-    } catch (err) {
-      console.error("RETURN REQUEST UPDATE ERROR:", err);
-
-      if (
-        err.response?.status === 401 ||
-        err.response?.status === 403
-      ) {
-        handleUnauthorized();
-        return;
-      }
-
-      setError(
-        err.response?.data?.error ||
-          err.response?.data?.detail ||
-          "Unable to update this return request."
-      );
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  const handleFilterChange = (value) => {
-    setStatusFilter(value);
-    setCurrentPage(1);
-    setExpandedId(null);
-  };
-
-  const handlePrevious = () => {
-    if (currentPage > 1) {
-      fetchReturns(currentPage - 1, statusFilter);
-    }
-  };
-
-  const handleNext = () => {
-    if (currentPage < totalPages) {
-      fetchReturns(currentPage + 1, statusFilter);
-    }
-  };
-
-  const handleLogout = () => {
-    if (!window.confirm("Are you sure you want to logout?")) return;
-
-    localStorage.removeItem("admin_access");
-    localStorage.removeItem("admin_refresh");
-    window.dispatchEvent(new Event("authChanged"));
-    navigate("/admin/login", { replace: true });
-  };
-
-  const formatDate = (value) => {
-    if (!value) return "-";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "-";
-
-    return date.toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
-  const getStatusClass = (value) =>
-    String(value || "requested").toLowerCase();
-
-  const getOrderId = (item) => {
-    if (item.order && typeof item.order === "object") {
-      return item.order.id ?? item.order.order_number ?? "-";
-    }
-
-    return item.order ?? "-";
-  };
-
-  const getUserId = (item) => {
-    if (item.user && typeof item.user === "object") {
-      return item.user.id ?? item.user.email ?? "-";
-    }
-
-    return item.user ?? "-";
-  };
-
-  const keyword = search.trim().toLowerCase();
-
-  const filteredReturns = returns.filter((item) => {
-    if (!keyword) return true;
+    // --------------------------------------------------
+    // RENDER
+    // --------------------------------------------------
 
     return (
-      String(item.id || "").toLowerCase().includes(keyword) ||
-      String(getOrderId(item)).toLowerCase().includes(keyword) ||
-      String(getUserId(item)).toLowerCase().includes(keyword) ||
-      String(item.reason || "").toLowerCase().includes(keyword) ||
-      String(item.status || "").toLowerCase().includes(keyword)
-    );
-  });
 
-  const navigationItems = [
-    { name: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
-    { name: "Customers", path: "/admin/customers", icon: Users },
-    { name: "Categories", path: "/admin/categories", icon: Tags },
-    { name: "Colors", path: "/admin/colors", icon: Palette },
-    { name: "Sizes", path: "/admin/sizes", icon: Ruler },
-    { name: "Product Management", path: "/admin/products", icon: Package },
-    { name: "Product Variants", path: "/admin/product-variants", icon: Layers },
-    { name: "Order Management", path: "/admin/orders", icon: ShoppingBag },
-    { name: "Return Requests", path: "/admin/returns", icon: RotateCcw },
-  ];
+    <div className="admin-returns-page">
 
-  return (
-    <div className="admin-dashboard admin-returns-layout">
-      <button
-        type="button"
-        className="admin-mobile-menu"
-        onClick={() => setSidebarOpen((previous) => !previous)}
-        aria-label="Toggle navigation"
-      >
-        {sidebarOpen ? <X /> : <Menu />}
-      </button>
+        <Link to="/admin/dashboard" className="admin-returns-back-link">
+            <ChevronLeft size={18} />
+            Back to Dashboard
+        </Link>
 
-      <aside
-        className={`admin-sidebar ${
-          sidebarOpen ? "sidebar-open" : ""
-        }`}
-      >
-        <div className="admin-logo">
-          <h2>STYLO</h2>
-          <span>ADMIN PANEL</span>
-        </div>
+        {/* HEADER */}
 
-        <nav className="admin-navigation">
-          {navigationItems.map((item) => {
-            const Icon = item.icon;
+            <div className="admin-returns-header">
 
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`admin-nav-link ${
-                  location.pathname === item.path ? "active" : ""
-                }`}
-                onClick={() => setSidebarOpen(false)}
-              >
-                <Icon size={19} />
-                <span>{item.name}</span>
-              </Link>
-            );
-          })}
-        </nav>
+                <div>
+                    <span className="admin-returns-eyebrow">
+                        STYLO ADMINISTRATION
+                    </span>
 
-        <button
-          type="button"
-          className="admin-logout-button"
-          onClick={handleLogout}
-        >
-          <LogOut size={19} />
-          <span>Logout</span>
-        </button>
-      </aside>
+                    <h1>Returns & Exchanges</h1>
 
-      <main className="admin-main-content">
-        <header className="admin-topbar">
-          <div>
-            <h2>Return Requests</h2>
-            <p>Review and manage customer return requests</p>
-          </div>
+                    <p>
+                        Manage customer return and exchange requests.
+                    </p>
+                </div>
 
-          <div className="admin-profile">
-            <span className="admin-profile-icon">A</span>
-            <span>Administrator</span>
-          </div>
-        </header>
+                <button
+                    className="admin-returns-refresh"
+                    onClick={fetchReturns}
+                    disabled={loading}
+                >
+                    <RefreshCw
+                        size={17}
+                        className={loading ? "admin-spin" : ""}
+                    />
+                    Refresh
+                </button>
 
-        <section className="admin-returns-content">
-          <div className="admin-returns-heading">
-            <div>
-              <h2>Customer Returns</h2>
-              <p>Approve or reject return requests submitted by customers.</p>
             </div>
 
-            <button
-              type="button"
-              className="admin-returns-refresh"
-              onClick={() => fetchReturns(currentPage, statusFilter)}
-              disabled={loading}
-            >
-              <RefreshCw size={16} />
-              Refresh
-            </button>
-          </div>
 
-          <div className="admin-returns-stats">
-            <div className="admin-return-stat">
-              <span>Total Requests</span>
-              <strong>{totalReturns}</strong>
-            </div>
-
-            <div className="admin-return-stat">
-              <span>Requests on This Page</span>
-              <strong>{returns.length}</strong>
-            </div>
-
-            <div className="admin-return-stat">
-              <span>Current Page</span>
-              <strong>{currentPage} / {totalPages}</strong>
-            </div>
-          </div>
-
-          <div className="admin-returns-panel">
-            <div className="admin-returns-panel-heading">
-              <div>
-                <h3>Return Request List</h3>
-                <p>Search and filter customer return requests.</p>
-              </div>
-            </div>
-
-            <div className="admin-returns-toolbar">
-              <form
-                className="admin-returns-search"
-                onSubmit={(event) => event.preventDefault()}
-              >
-                <Search size={18} />
-
-                <input
-                  type="text"
-                  placeholder="Search by request, order, user or reason..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch("")}
-                  >
-                    Clear
-                  </button>
-                )}
-              </form>
-
-              <select
-                className="admin-returns-filter"
-                value={statusFilter}
-                onChange={(event) => handleFilterChange(event.target.value)}
-              >
-                <option value="all">All Requests</option>
-                {RETURN_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {status.charAt(0).toUpperCase() + status.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {error && (
-              <div className="admin-returns-alert error">{error}</div>
-            )}
+            {/* SUCCESS / ERROR */}
 
             {success && (
-              <div className="admin-returns-alert success">{success}</div>
+                <div className="admin-returns-alert success">
+                    <CheckCircle size={18} />
+                    {success}
+                    <button onClick={() => setSuccess("")}>
+                        <X size={16} />
+                    </button>
+                </div>
             )}
 
-            <div className="admin-returns-table-wrapper">
-              {loading ? (
-                <div className="admin-returns-message">
-                  Loading return requests...
+            {error && (
+                <div className="admin-returns-alert error">
+                    <AlertCircle size={18} />
+                    {error}
+                    <button onClick={() => setError("")}>
+                        <X size={16} />
+                    </button>
                 </div>
-              ) : filteredReturns.length === 0 ? (
-                <div className="admin-returns-message">
-                  {search
-                    ? "No matching return requests found."
-                    : "No return requests found."}
+            )}
+
+
+            {/* SUMMARY CARDS */}
+
+            <div className="admin-returns-stats">
+
+                <div className="admin-return-stat-card">
+
+                    <div className="admin-return-stat-icon total">
+                        <RotateCcw size={21} />
+                    </div>
+
+                    <div>
+                        <span>Total Requests</span>
+                        <h3>{totalCount}</h3>
+                    </div>
+
                 </div>
-              ) : (
-                <table className="admin-returns-table">
-                  <thead>
-                    <tr>
-                      <th>Request</th>
-                      <th>Order ID</th>
-                      <th>User ID</th>
-                      <th>Requested Date</th>
-                      <th>Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
 
-                  <tbody>
-                    {filteredReturns.map((item) => (
-                      <tr key={item.id}>
-                        <td>
-                          <strong className="admin-return-id">
-                            #{item.id}
-                          </strong>
-                        </td>
 
-                        <td>{getOrderId(item)}</td>
-                        <td>{getUserId(item)}</td>
-                        <td>{formatDate(item.requested_at)}</td>
+                <div className="admin-return-stat-card">
 
-                        <td>
-                          <span
-                            className={`admin-return-status ${getStatusClass(
-                              item.status
-                            )}`}
-                          >
-                            {item.status || "requested"}
-                          </span>
-                        </td>
+                    <div className="admin-return-stat-icon requested">
+                        <Clock size={21} />
+                    </div>
 
-                        <td>
-                          <div className="admin-return-actions">
-                            <button
-                              type="button"
-                              className="admin-return-view"
-                              onClick={() =>
-                                setExpandedId(
-                                  expandedId === item.id ? null : item.id
-                                )
-                              }
-                            >
-                              {expandedId === item.id ? "Hide" : "View"}
-                            </button>
+                    <div>
+                        <span>Requested on This Page</span>
+                        <h3>{requestedCount}</h3>
+                    </div>
 
-                            {item.status === "requested" && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="admin-return-approve"
-                                  disabled={updatingId === item.id}
-                                  onClick={() =>
-                                    handleReview(item, "approved")
-                                  }
-                                  title="Approve return"
-                                >
-                                  <Check size={15} />
-                                  Approve
-                                </button>
+                </div>
 
-                                <button
-                                  type="button"
-                                  className="admin-return-reject"
-                                  disabled={updatingId === item.id}
-                                  onClick={() =>
-                                    handleReview(item, "rejected")
-                                  }
-                                  title="Reject return"
-                                >
-                                  <XCircle size={15} />
-                                  Reject
-                                </button>
-                              </>
-                            )}
 
-                            {updatingId === item.id && (
-                              <span className="admin-return-updating">
-                                Updating...
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                <div className="admin-return-stat-card">
+
+                    <div className="admin-return-stat-icon approved">
+                        <CheckCircle size={21} />
+                    </div>
+
+                    <div>
+                        <span>Approved on This Page</span>
+                        <h3>{approvedCount}</h3>
+                    </div>
+
+                </div>
+
+
+                <div className="admin-return-stat-card">
+
+                    <div className="admin-return-stat-icon rejected">
+                        <XCircle size={21} />
+                    </div>
+
+                    <div>
+                        <span>Rejected on This Page</span>
+                        <h3>{rejectedCount}</h3>
+                    </div>
+
+                </div>
+
             </div>
 
-            {!loading && totalPages > 1 && (
-              <div className="admin-returns-pagination">
-                <button
-                  type="button"
-                  onClick={handlePrevious}
-                  disabled={currentPage <= 1}
-                >
-                  <ChevronLeft size={17} />
-                  Previous
-                </button>
 
-                <span>
-                  Page {currentPage} of {totalPages}
-                </span>
+            {/* FILTERS */}
 
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={currentPage >= totalPages}
+            <div className="admin-returns-toolbar">
+
+                <div className="admin-returns-search">
+
+                    <Search size={19} />
+
+                    <input
+                        type="text"
+                        placeholder="Search order, customer, email, phone..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                    />
+
+                    {search && (
+                        <button
+                            onClick={() => setSearch("")}
+                            aria-label="Clear search"
+                        >
+                            <X size={16} />
+                        </button>
+                    )}
+
+                </div>
+
+
+                <div className="admin-returns-filter">
+
+                    <label htmlFor="return-status-filter">
+                        Status
+                    </label>
+
+                    <select
+                        id="return-status-filter"
+                        value={statusFilter}
+                        onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setPage(1);
+                        }}
+                    >
+                        {RETURN_STATUSES.map((status) => (
+                            <option key={status} value={status}>
+                                {status === "all"
+                                    ? "All Requests"
+                                    : getStatusLabel(status)}
+                            </option>
+                        ))}
+                    </select>
+
+                </div>
+
+            </div>
+
+
+            {/* TABLE */}
+
+            <div className="admin-returns-table-card">
+
+                <div className="admin-returns-table-heading">
+
+                    <div>
+                        <h2>Return Requests</h2>
+                        <p>
+                            Review and manage customer requests
+                        </p>
+                    </div>
+
+                    <span className="admin-returns-count">
+                        {totalCount} Requests
+                    </span>
+
+                </div>
+
+
+                {loading ? (
+
+                    <div className="admin-returns-loading">
+                        <RefreshCw size={28} className="admin-spin" />
+                        <p>Loading return requests...</p>
+                    </div>
+
+                ) : returns.length === 0 ? (
+
+                    <div className="admin-returns-empty">
+                        <Package size={42} />
+                        <h3>No return requests found</h3>
+                        <p>
+                            Return requests will appear here when customers submit them.
+                        </p>
+                    </div>
+
+                ) : (
+
+                    <div className="admin-returns-table-wrapper">
+
+                        <table className="admin-returns-table">
+
+                            <thead>
+                                <tr>
+                                    <th>Request</th>
+                                    <th>Customer</th>
+                                    <th>Order</th>
+                                    <th>Request Type</th>
+                                    <th>Requested Date</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                {returns.map((item) => (
+
+                                    <React.Fragment key={item.id}>
+
+                                        <tr>
+
+                                            <td>
+                                                <div className="admin-return-id">
+                                                    <span>#{item.id}</span>
+                                                    <small>
+                                                        {item.reason?.replaceAll("_", " ") || "—"}
+                                                    </small>
+                                                </div>
+                                            </td>
+
+
+                                            <td>
+                                                <div className="admin-return-customer">
+                                                    <div className="admin-return-avatar">
+                                                        <User size={17} />
+                                                    </div>
+
+                                                    <div>
+                                                        <strong>
+                                                            {getCustomerName(item)}
+                                                        </strong>
+
+                                                        <small>
+                                                            {item.user?.email || "—"}
+                                                        </small>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+
+                                            <td>
+                                                <span className="admin-return-order-number">
+                                                    {getOrderNumber(item)}
+                                                </span>
+                                            </td>
+
+
+                                            <td>
+                                                <span className={`admin-return-type ${item.request_type}`}>
+                                                    {item.request_type === "exchange" ? (
+                                                        <ArrowLeftRight size={14} />
+                                                    ) : (
+                                                        <RotateCcw size={14} />
+                                                    )}
+
+                                                    {item.request_type || "—"}
+                                                </span>
+                                            </td>
+
+
+                                            <td>
+                                                <span className="admin-return-date">
+                                                    {formatDate(item.requested_at)}
+                                                </span>
+                                            </td>
+
+
+                                            <td>
+                                                <span className={`admin-return-status ${item.status}`}>
+                                                    {getStatusLabel(item.status)}
+                                                </span>
+                                            </td>
+
+
+                                            <td>
+                                                <div className="admin-return-actions">
+                                                     <button
+    className="admin-return-view-btn"
+    onClick={() =>
+        navigate(`/admin/returns/${item.id}`, {
+            state: { returnItem: item },
+        })
+    }
+    title="View details"
+>
+    <Eye size={16} />
+</button>
+
+                                                    {item.status === "requested" && (
+                                                        <>
+                                                            <button
+                                                                className="admin-return-approve-btn"
+                                                                onClick={() => openActionModal(item, "approved")}
+                                                                title="Approve"
+                                                            >
+                                                                <CheckCircle size={16} />
+                                                            </button>
+
+                                                            <button
+                                                                className="admin-return-reject-btn"
+                                                                onClick={() => openActionModal(item, "rejected")}
+                                                                title="Reject"
+                                                            >
+                                                                <XCircle size={16} />
+                                                            </button>
+                                                        </>
+                                                    )}
+
+                                                </div>
+                                            </td>
+
+                                        </tr>
+
+
+                                        {/* EXPANDED DETAILS */}
+
+                                        {expandedId === item.id && (
+
+                                            <tr className="admin-return-expanded-row">
+
+                                                <td colSpan="7">
+
+                                                    <div className="admin-return-expanded">
+
+                                                        <div className="admin-return-detail-section">
+
+                                                            <h3>
+                                                                <ShoppingBag size={17} />
+                                                                Original Order Item
+                                                            </h3>
+
+                                                            {item.order_item_details ? (
+                                                                <div className="admin-return-detail-grid">
+
+                                                                    <div>
+                                                                        <span>Product</span>
+                                                                        <strong>
+                                                                            {item.order_item_details.product_name || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>Size</span>
+                                                                        <strong>
+                                                                            {item.order_item_details.size || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>Color</span>
+                                                                        <strong>
+                                                                            {item.order_item_details.color || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>Quantity</span>
+                                                                        <strong>
+                                                                            {item.order_item_details.quantity ?? "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>Item Price</span>
+                                                                        <strong>
+                                                                            {formatAmount(item.order_item_details.total_price)}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                </div>
+                                                            ) : (
+                                                                <p className="admin-return-muted">
+                                                                    Order item details are unavailable.
+                                                                </p>
+                                                            )}
+
+                                                        </div>
+
+
+                                                        {/* EXCHANGE DETAILS */}
+
+                                                        {item.request_type === "exchange" && (
+
+                                                            <div className="admin-return-detail-section">
+
+                                                                <h3>
+                                                                    <ArrowLeftRight size={17} />
+                                                                    Exchange Details
+                                                                </h3>
+
+                                                                <div className="admin-return-detail-grid">
+
+                                                                    <div>
+                                                                        <span>Exchange Type</span>
+                                                                        <strong>
+                                                                            {item.exchange_type?.replaceAll("_", " ") || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>New Product</span>
+                                                                        <strong>
+                                                                            {item.exchange_variant_details?.product_name || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>New Size</span>
+                                                                        <strong>
+                                                                            {item.exchange_variant_details?.size_name || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>New Color</span>
+                                                                        <strong>
+                                                                            {item.exchange_variant_details?.color_name || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <span>SKU</span>
+                                                                        <strong>
+                                                                            {item.exchange_variant_details?.sku || "—"}
+                                                                        </strong>
+                                                                    </div>
+
+                                                                </div>
+
+                                                            </div>
+
+                                                        )}
+
+
+                                                        {/* REQUEST DETAILS */}
+
+                                                        <div className="admin-return-detail-section">
+
+                                                            <h3>
+                                                                <FileText size={17} />
+                                                                Request Details
+                                                            </h3>
+
+                                                            <div className="admin-return-detail-grid">
+
+                                                                <div>
+                                                                    <span>Reason</span>
+                                                                    <strong>
+                                                                        {item.reason?.replaceAll("_", " ") || "—"}
+                                                                    </strong>
+                                                                </div>
+
+                                                                <div>
+                                                                    <span>Requested At</span>
+                                                                    <strong>
+                                                                        {formatDate(item.requested_at)}
+                                                                    </strong>
+                                                                </div>
+
+                                                                <div className="admin-return-description">
+                                                                    <span>Customer Description</span>
+                                                                    <strong>
+                                                                        {item.description || "No additional description"}
+                                                                    </strong>
+                                                                </div>
+
+                                                            </div>
+
+                                                        </div>
+
+
+                                                        {/* REFUND DETAILS */}
+
+                                                        {item.request_type === "refund" && (
+
+                                                            <div className="admin-return-detail-section">
+
+                                                                <h3>
+                                                                    <IndianRupee size={17} />
+                                                                    Refund Information
+                                                                </h3>
+
+                                                                {item.refunds?.length > 0 ? (
+
+                                                                    <div className="admin-return-refund-list">
+
+                                                                        {item.refunds.map((refund) => (
+
+                                                                            <div
+                                                                                className="admin-return-refund-item"
+                                                                                key={refund.id}
+                                                                            >
+
+                                                                                <div>
+                                                                                    <span>Refund Amount</span>
+                                                                                    <strong>
+                                                                                        {formatAmount(refund.amount)}
+                                                                                    </strong>
+                                                                                </div>
+
+                                                                                <div>
+                                                                                    <span>Method</span>
+                                                                                    <strong>
+                                                                                        {refund.refund_method || "—"}
+                                                                                    </strong>
+                                                                                </div>
+
+                                                                                <div>
+                                                                                    <span>Refund Status</span>
+                                                                                    <strong className={`admin-refund-status ${refund.status}`}>
+                                                                                        {refund.status || "—"}
+                                                                                    </strong>
+                                                                                </div>
+
+                                                                                <div>
+                                                                                    <span>Transaction Reference</span>
+                                                                                    <strong>
+                                                                                        {refund.manual_reference || "Not recorded"}
+                                                                                    </strong>
+                                                                                </div>
+
+                                                                            </div>
+
+                                                                        ))}
+
+                                                                    </div>
+
+                                                                ) : (
+                                                                    <p className="admin-return-muted">
+                                                                        No refund record has been created yet.
+                                                                    </p>
+                                                                )}
+
+                                                            </div>
+
+                                                        )}
+
+
+                                                        {/* ADMIN REVIEW */}
+
+                                                        <div className="admin-return-detail-section">
+
+                                                            <h3>
+                                                                <CalendarDays size={17} />
+                                                                Admin Review
+                                                            </h3>
+
+                                                            <div className="admin-return-detail-grid">
+
+                                                                <div>
+                                                                    <span>Reviewed By</span>
+                                                                    <strong>
+                                                                        {item.reviewed_by?.username || item.reviewed_by?.email || "Not reviewed"}
+                                                                    </strong>
+                                                                </div>
+
+                                                                <div>
+                                                                    <span>Reviewed At</span>
+                                                                    <strong>
+                                                                        {formatDate(item.reviewed_at)}
+                                                                    </strong>
+                                                                </div>
+
+                                                                <div className="admin-return-description">
+                                                                    <span>Admin Note</span>
+                                                                    <strong>
+                                                                        {item.admin_note || "No admin note"}
+                                                                    </strong>
+                                                                </div>
+
+                                                            </div>
+
+                                                        </div>
+
+                                                    </div>
+
+                                                </td>
+
+                                            </tr>
+
+                                        )}
+
+                                    </React.Fragment>
+
+                                ))}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                )}
+
+
+                {/* PAGINATION */}
+
+                {!loading && totalCount > 0 && (
+
+                    <div className="admin-returns-pagination">
+
+                        <span>
+                            Page {page} of {totalPages}
+                            <small>
+                                {" "}({totalCount} total requests)
+                            </small>
+                        </span>
+
+                        <div>
+
+                            <button
+                                disabled={page <= 1}
+                                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                            >
+                                <ChevronLeft size={17} />
+                                Previous
+                            </button>
+
+                            <button
+                                disabled={page >= totalPages}
+                                onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                            >
+                                Next
+                                <ChevronRight size={17} />
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                )}
+
+            </div>
+
+
+            {/* APPROVE / REJECT MODAL */}
+
+            {selectedReturn && (
+
+                <div
+                    className="admin-return-modal-overlay"
+                    onMouseDown={(e) => {
+                        if (e.target === e.currentTarget) {
+                            closeActionModal();
+                        }
+                    }}
                 >
-                  Next
-                  <ChevronRight size={17} />
-                </button>
-              </div>
+
+                    <div className="admin-return-modal">
+
+                        <div className="admin-return-modal-header">
+
+                            <div>
+                                <span>RETURN REQUEST #{selectedReturn.id}</span>
+
+                                <h2>
+                                    {modalStatus === "approved"
+                                        ? "Approve Request"
+                                        : "Reject Request"}
+                                </h2>
+                            </div>
+
+                            <button
+                                onClick={closeActionModal}
+                                disabled={actionLoading}
+                            >
+                                <X size={20} />
+                            </button>
+
+                        </div>
+
+
+                        <div className="admin-return-modal-body">
+
+                            <p>
+                                You are about to{" "}
+                                <strong>{modalStatus}</strong>{" "}
+                                the return request for order{" "}
+                                <strong>{getOrderNumber(selectedReturn)}</strong>.
+                            </p>
+
+                            <label htmlFor="admin-return-note">
+                                Admin Note
+                                {modalStatus === "rejected" && (
+                                    <span className="required">*</span>
+                                )}
+                            </label>
+
+                            <textarea
+                                id="admin-return-note"
+                                rows="4"
+                                value={adminNote}
+                                onChange={(e) => setAdminNote(e.target.value)}
+                                placeholder={
+                                    modalStatus === "approved"
+                                        ? "Add an optional note..."
+                                        : "Explain why this request is rejected..."
+                                }
+                            />
+
+                            {modalStatus === "rejected" && (
+                                <small>
+                                    A rejection reason is required.
+                                </small>
+                            )}
+
+                        </div>
+
+
+                        <div className="admin-return-modal-footer">
+
+                            <button
+                                className="admin-return-cancel-btn"
+                                onClick={closeActionModal}
+                                disabled={actionLoading}
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                className={
+                                    modalStatus === "approved"
+                                        ? "admin-return-confirm-approve"
+                                        : "admin-return-confirm-reject"
+                                }
+                                onClick={handleUpdateReturn}
+                                disabled={actionLoading}
+                            >
+                                {actionLoading ? (
+                                    <>
+                                        <RefreshCw size={16} className="admin-spin" />
+                                        Processing...
+                                    </>
+                                ) : (
+                                    <>
+                                        {modalStatus === "approved"
+                                            ? <CheckCircle size={16} />
+                                            : <XCircle size={16} />
+                                        }
+
+                                        {modalStatus === "approved"
+                                            ? "Confirm Approval"
+                                            : "Confirm Rejection"
+                                        }
+                                    </>
+                                )}
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
             )}
 
-            {expandedId !== null &&
-              returns
-                .filter((item) => item.id === expandedId)
-                .map((item) => (
-                  <div className="admin-return-detail" key={item.id}>
-                    <div className="admin-return-detail-heading">
-                      <div>
-                        <span>RETURN REQUEST DETAILS</span>
-                        <h3>Request #{item.id}</h3>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setExpandedId(null)}
-                      >
-                        Close
-                      </button>
-                    </div>
-
-                    <div className="admin-return-detail-grid">
-                      <div>
-                        <h4>Request Information</h4>
-                        <p><strong>Order ID:</strong> {getOrderId(item)}</p>
-                        <p><strong>User ID:</strong> {getUserId(item)}</p>
-                        <p><strong>Status:</strong> {item.status}</p>
-                        <p>
-                          <strong>Requested:</strong>{" "}
-                          {formatDate(item.requested_at)}
-                        </p>
-                      </div>
-
-                      <div>
-                        <h4>Review Information</h4>
-                        <p>
-                          <strong>Reviewed by:</strong>{" "}
-                          {item.reviewed_by_email || "-"}
-                        </p>
-                        <p>
-                          <strong>Reviewed at:</strong>{" "}
-                          {formatDate(item.reviewed_at)}
-                        </p>
-                        <p>
-                          <strong>Admin note:</strong>{" "}
-                          {item.admin_note || "No admin note"}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="admin-return-reason">
-                      <h4>Customer Return Reason</h4>
-                      <p>{item.reason || "No reason provided."}</p>
-                    </div>
-                  </div>
-                ))}
-          </div>
-        </section>
-      </main>
-    </div>
-  );
+        </div>
+    );
 }
 
 export default AdminReturns;

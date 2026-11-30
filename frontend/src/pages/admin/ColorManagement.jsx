@@ -1,5 +1,6 @@
-
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { adminApi } from "../../api";
 import "./ColorManagement.css";
 
@@ -10,6 +11,8 @@ const initialForm = {
 };
 
 function ColorManagement() {
+  const navigate = useNavigate();
+
   const [colors, setColors] = useState([]);
   const [form, setForm] = useState(initialForm);
 
@@ -206,6 +209,14 @@ function ColorManagement() {
 
   return (
     <div className="color-management">
+      <button
+  type="button"
+  className="color-back-btn"
+  onClick={() => navigate("/admin/dashboard")}
+>
+  <ArrowLeft size={18} />
+  Back to Dashboard
+</button>
       <div className="color-management-header">
         <div>
           <span className="admin-page-label">

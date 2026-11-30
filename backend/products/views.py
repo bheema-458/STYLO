@@ -914,3 +914,57 @@ class CustomerCategoryListView(generics.ListAPIView):
             "display_order",
             "name",
         )
+# ==================================================
+# CUSTOMER RETURN / EXCHANGE VARIANT LIST
+# ==================================================
+
+class CustomerReturnVariantListView(generics.ListAPIView):
+
+    serializer_class = ProductVariantSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+
+        queryset = ProductVariant.objects.filter(
+            is_active=True,
+            stock__gt=0,
+            product__is_active=True,
+            product__is_deleted=False,
+            product__is_published=True,
+            product__publication_status="published",
+            color__is_active=True,
+            color__is_deleted=False,
+            size__is_active=True,
+            size__is_deleted=False,
+        ).select_related(
+            "product",
+            "color",
+            "size",
+        )
+
+        product_id = get_integer_param(
+            self.request,
+            "product",
+        )
+
+        exclude_product_id = get_integer_param(
+            self.request,
+            "exclude_product",
+        )
+
+        if product_id is not None:
+            queryset = queryset.filter(
+                product_id=product_id
+            )
+
+        if exclude_product_id is not None:
+            queryset = queryset.exclude(
+                product_id=exclude_product_id
+            )
+
+        return queryset.order_by(
+            "product__name",
+            "color__name",
+            "size__display_order",
+        )    

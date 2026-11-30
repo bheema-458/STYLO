@@ -31,6 +31,7 @@ from .views import (
 
     # Price History
     ProductPriceHistoryListView,
+    CustomerReturnVariantListView,
 )
 
 
@@ -167,5 +168,9 @@ urlpatterns = [
         ProductPriceHistoryListView.as_view(),
         name="product-price-history",
     ),
-
+    path(
+    "products/customer/return-variants/",
+    CustomerReturnVariantListView.as_view(),
+    name="customer-return-variants",
+),
 ]

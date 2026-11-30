@@ -26,19 +26,26 @@ export const userApi = createApiInstance();
 // 3. PUBLIC ENDPOINTS
 // ========================================
 
+// ========================================
+// 3. PUBLIC ENDPOINTS
+// ========================================
+
 const publicEndpoints = [
-  "auth/register/",
-  "auth/login/",
-  "auth/forgot-password/",
-  "auth/reset-password/",
-  "auth/verify-email/",
-  "auth/resend-otp/",
-  "auth/token/refresh/",
+  "auth/register",
+  "auth/login",
+  "auth/forgot-password",
+  "auth/reset-password",
+  "auth/verify-email",
+  "auth/resend-otp",
+  "auth/token/refresh",
+
+  // Public customer endpoints
+  "customer/products",
+  "customer/categories",
 ];
 
 const isPublicEndpoint = (url = "") =>
   publicEndpoints.some((endpoint) => url.includes(endpoint));
-
 // ========================================
 // 4. AUTH CONFIGURATION
 // ========================================

@@ -1,4 +1,3 @@
-
 from django.urls import path
 
 from .views import (
@@ -10,142 +9,85 @@ from .views import (
     OrderDetailView,
     CancelOrderView,
     CreateReturnRequestView,
-    AdminOrderListView,
-    AdminUpdateOrderStatusView,
     OrderInvoiceView,
     OrderTrackingView,
+    AdminOrderListView,
+    AdminUpdateOrderStatusView,
     AdminReturnListView,
     AdminUpdateReturnView,
     AdminCreateRefundView,
+    RazorpayRefundWebhookView,
+    AdminStockAdjustmentView,
+    AdminStockMovementListView,
+    AdminCompleteManualRefundView,
+    AdminReturnBankDetailsView,
 )
 
+app_name = "orders"
 
 urlpatterns = [
+    # Checkout
+    path("checkout/", CreateOrderView.as_view(), name="checkout"),
 
-    # ========================================
-    # CHECKOUT
-    # ========================================
+    # Razorpay payments
+    path("verify-payment/", VerifyRazorpayPaymentView.as_view(), name="verify-payment"),
+    path("payment-failed/", RazorpayPaymentFailureView.as_view(), name="payment-failed"),
+    path("retry-payment/<int:pk>/", RetryRazorpayPaymentView.as_view(), name="retry-payment"),
+    path("razorpay/webhook/", RazorpayRefundWebhookView.as_view(), name="razorpay-webhook"),
 
-    path(
-        "checkout/",
-        CreateOrderView.as_view(),
-        name="checkout",
-    ),
+    # Customer orders
+    path("my-orders/", MyOrdersView.as_view(), name="my-orders"),
+    path("detail/<int:pk>/", OrderDetailView.as_view(), name="order-detail"),
+    path("detail/<int:pk>/invoice/", OrderInvoiceView.as_view(), name="order-invoice"),
+    path("detail/<int:pk>/tracking/", OrderTrackingView.as_view(), name="order-tracking"),
+    path("cancel/<int:pk>/", CancelOrderView.as_view(), name="cancel-order"),
+    path("return/<int:pk>/", CreateReturnRequestView.as_view(), name="return-request"),
 
-    # ========================================
-    # RAZORPAY PAYMENT
-    # ========================================
-
-    path(
-        "verify-payment/",
-        VerifyRazorpayPaymentView.as_view(),
-        name="verify-payment",
-    ),
-
-    path(
-        "payment-failed/",
-        RazorpayPaymentFailureView.as_view(),
-        name="payment-failed",
-    ),
-
-    path(
-        "retry-payment/<int:pk>/",
-        RetryRazorpayPaymentView.as_view(),
-        name="retry-payment",
-    ),
-
-    # ========================================
-    # CUSTOMER ORDERS
-    # ========================================
-
-    path(
-        "my-orders/",
-        MyOrdersView.as_view(),
-        name="my-orders",
-    ),
-
-    path(
-        "detail/<int:pk>/",
-        OrderDetailView.as_view(),
-        name="order-detail",
-    ),
-
-    # ========================================
-    # INVOICE
-    # ========================================
-
-    path(
-        "detail/<int:pk>/invoice/",
-        OrderInvoiceView.as_view(),
-        name="order-invoice",
-    ),
-
-    # ========================================
-    # ORDER TRACKING
-    # ========================================
-
-    path(
-        "detail/<int:pk>/tracking/",
-        OrderTrackingView.as_view(),
-        name="order-tracking",
-    ),
-
-    # ========================================
-    # CUSTOMER CANCELLATION & RETURN
-    # ========================================
-
-    path(
-        "cancel/<int:pk>/",
-        CancelOrderView.as_view(),
-        name="cancel-order",
-    ),
-
-    path(
-        "return/<int:pk>/",
-        CreateReturnRequestView.as_view(),
-        name="return-request",
-    ),
-
-    # ========================================
-    # ADMIN ORDER MANAGEMENT
-    # ========================================
-
-    path(
-        "admin/all/",
-        AdminOrderListView.as_view(),
-        name="admin-orders",
-    ),
-
+    # Admin order management
+    path("admin/all/", AdminOrderListView.as_view(), name="admin-orders"),
     path(
         "admin/update-status/<int:pk>/",
         AdminUpdateOrderStatusView.as_view(),
         name="admin-update-order-status",
     ),
-
-    # ========================================
-    # ADMIN RETURN MANAGEMENT
-    # ========================================
-
+        # Admin inventory management
     path(
-        "admin/returns/",
-        AdminReturnListView.as_view(),
-        name="admin-return-list",
+        "admin/inventory/adjust/",
+        AdminStockAdjustmentView.as_view(),
+        name="admin-stock-adjustment",
+    ),
+    path(
+        "admin/inventory/movements/",
+        AdminStockMovementListView.as_view(),
+        name="admin-stock-movements",
     ),
 
+    # Admin return management
+    path("admin/returns/", AdminReturnListView.as_view(), name="admin-return-list"),
     path(
         "admin/returns/<int:pk>/",
         AdminUpdateReturnView.as_view(),
         name="admin-update-return",
     ),
 
-    # ========================================
-    # ADMIN REFUND MANAGEMENT
-    # ========================================
-
+    # Admin refund management
+    path("admin/refund/<int:pk>/", AdminCreateRefundView.as_view(), name="admin-create-refund"),
+    # Admin refund management
     path(
         "admin/refund/<int:pk>/",
         AdminCreateRefundView.as_view(),
         name="admin-create-refund",
     ),
 
+    path(
+        "admin/refund/<int:pk>/complete-manual/",
+        AdminCompleteManualRefundView.as_view(),
+        name="admin-complete-manual-refund",
+    ),
+
+    path(
+        "admin/returns/<int:pk>/bank-details/",
+        AdminReturnBankDetailsView.as_view(),
+        name="admin-return-bank-details",
+    ),
 ]

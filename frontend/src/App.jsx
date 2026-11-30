@@ -2,6 +2,8 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
+
+
 // Public pages
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/auth/Login"));
@@ -24,6 +26,7 @@ const OrderConfirmation = lazy(() => import("./pages/OrderConfirmation"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
 const MyOrders = lazy(() => import("./pages/MyOrders"));
 const OrderSuccess = lazy(() => import("./pages/OrderSuccess"));
+const TrackOrder = lazy(() => import("./pages/TrackOrder"));
 
 
 // Admin pages
@@ -36,6 +39,9 @@ const ProductVariantManagement = lazy(() => import("./pages/admin/ProductVariant
 const ProductManagement = lazy(() => import("./pages/admin/ProductManagement"));
 const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
 const AdminReturns = lazy(() => import("./pages/admin/AdminReturns"));
+const AdminOrderDetails = lazy(() => import("./pages/admin/AdminOrderDetails"));
+const InventoryManagement = lazy(() => import("./pages/admin/InventoryManagement"));
+const AdminReturnDetails = lazy(() => import("./pages/admin/AdminReturnDetails"));
 
 // Route protection
 import ProtectedRoute from "./ProtectedRoute";
@@ -115,7 +121,8 @@ function App() {
               path="/orders/:orderId/confirmation"
               element={<OrderConfirmation />}
             />
-            <Route path="/myorders" element={<MyOrders />} />
+            <Route path="/my-orders" element={<MyOrders />} />
+            <Route path="/my-orders/:orderId/track" element={<TrackOrder />} />
           </Route>
 
           {/* ADMIN ROUTES */}
@@ -130,7 +137,9 @@ function App() {
           <Route path="/admin/product-variants" element={<ProductVariantManagement />} />
           <Route path="/admin/products" element={<ProductManagement />} />
           <Route path="/admin/returns" element={<AdminReturns />} />
-
+          <Route path="/admin/orders/:id" element={<AdminOrderDetails />} />
+          <Route path="/admin/inventory" element={<InventoryManagement />} />
+          <Route path="/admin/returns/:id" element={<AdminReturnDetails />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

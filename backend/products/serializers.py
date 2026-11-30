@@ -369,6 +369,12 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    # ADD HERE
+    product_name = serializers.CharField(
+        source="product.name",
+        read_only=True
+    )
+
     color_hex = serializers.CharField(
         source="color.hex_code",
         read_only=True
@@ -399,6 +405,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "product",
+            "product_name",
             "color",
             "color_name",
             "color_hex",

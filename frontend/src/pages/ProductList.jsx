@@ -829,13 +829,20 @@ function ProductList() {
                   >
                     {product.image ? (
                       <img
-                        src={product.image}
-                        alt={product.name}
-                        loading="lazy"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                        }}
-                      />
+  src={product.image}
+  alt={product.name}
+  loading="lazy"
+  onLoad={() => {
+    console.log("PRODUCT IMAGE LOADED:", product.name, product.image);
+  }}
+  onError={(e) => {
+    console.error(
+      "PRODUCT IMAGE FAILED:",
+      product.name,
+      product.image
+    );
+  }}
+/>
                     ) : (
                       <div className="product-image-placeholder">
                         Image unavailable

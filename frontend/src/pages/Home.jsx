@@ -1,15 +1,18 @@
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api";
 import "./Home.css";
 
 // ========================================
-// CONSTANTS AND HELPERS
+// HELPERS
 // ========================================
-
-const CART_KEY = "stylo_cart";
-const WISHLIST_KEY = "stylo_wishlist";
 
 const formatPrice = (price) =>
   new Intl.NumberFormat("en-IN", {
@@ -18,13 +21,27 @@ const formatPrice = (price) =>
     maximumFractionDigits: 0,
   }).format(Number(price) || 0);
 
-const readStorage = (key, fallback = []) => {
-  try {
-    const value = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(value) ? value : fallback;
-  } catch {
-    return fallback;
+const getWishlistProductId = (item) =>
+  item?.product_details?.id ??
+  item?.product?.id ??
+  item?.product;
+
+const getImageUrl = (image) => {
+  if (!image) return "";
+
+  if (typeof image === "string") return image;
+
+  if (typeof image === "object") {
+    return (
+      image.image_url ||
+      image.url ||
+      image.image ||
+      image.path ||
+      ""
+    );
   }
+
+  return "";
 };
 
 // ========================================
@@ -40,21 +57,17 @@ const formatProduct = (product) => {
     (variant) => Number(variant.stock || 0) > 0
   );
 
-  const prices = variants
+  const prices = availableVariants
     .map((variant) => Number(variant.current_price))
     .filter((price) => Number.isFinite(price) && price > 0);
 
-  const regularPrices = variants
+  const regularPrices = availableVariants
     .map((variant) => Number(variant.regular_price))
     .filter((price) => Number.isFinite(price) && price > 0);
 
-  const image =
+  const primaryImage =
     product.images?.find((item) => item.is_primary) ||
     product.images?.[0];
-
-  const imageUrl =
-    image?.image_url ||
-    (typeof image?.image === "string" ? image.image : "");
 
   return {
     ...product,
@@ -62,16 +75,17 @@ const formatProduct = (product) => {
     name: product.name || "Untitled Product",
     category: product.category_name || "Collection",
     description: product.description || "",
-    image: imageUrl,
+    image: getImageUrl(primaryImage),
     price: prices.length ? Math.min(...prices) : 0,
     oldPrice: regularPrices.length
       ? Math.min(...regularPrices)
       : 0,
     stock: availableVariants.reduce(
-      (total, variant) => total + Number(variant.stock || 0),
+      (total, variant) =>
+        total + Number(variant.stock || 0),
       0
     ),
-    rating: null,
+    rating: product.average_rating ?? product.rating ?? null,
     variants,
   };
 };
@@ -137,6 +151,121 @@ function CloseIcon() {
 }
 
 // ========================================
+// PRODUCT CARD
+// ========================================
+
+const ProductCard = memo(function ProductCard({
+  product,
+  isWishlisted,
+  onToggleWishlist,
+  onAddToCart,
+  onAddToOutfit,
+  onQuickView,
+}) {
+  const discount =
+    product.oldPrice > product.price && product.oldPrice > 0
+      ? Math.round(
+          ((product.oldPrice - product.price) /
+            product.oldPrice) *
+            100
+        )
+      : 0;
+
+  return (
+    <article className="product-card">
+      <div className="product-image-wrapper">
+        {product.image ? (
+          <img
+            src={product.image}
+            alt={product.name}
+            loading="lazy"
+          />
+        ) : (
+          <div className="product-image-placeholder">
+            Image unavailable
+          </div>
+        )}
+
+        {discount > 0 && (
+          <span className="product-discount">
+            {discount}% OFF
+          </span>
+        )}
+
+        <button
+          type="button"
+          className={`wishlist-button ${
+            isWishlisted ? "wishlisted" : ""
+          }`}
+          onClick={() => onToggleWishlist(product)}
+          aria-label={
+            isWishlisted
+              ? "Remove from wishlist"
+              : "Add to wishlist"
+          }
+          aria-pressed={isWishlisted}
+        >
+          <HeartIcon filled={isWishlisted} />
+        </button>
+
+        <button
+          className="quick-view-button"
+          type="button"
+          onClick={() => onQuickView(product.id)}
+        >
+          QUICK VIEW
+        </button>
+      </div>
+
+      <div className="product-details">
+        <span className="product-category">
+          {product.category}
+        </span>
+
+        <h3>{product.name}</h3>
+
+        {product.rating != null && (
+          <div className="product-rating">
+            <span>★</span> {product.rating}
+          </div>
+        )}
+
+        <div className="product-price">
+          <strong>{formatPrice(product.price)}</strong>
+
+          {product.oldPrice > product.price && (
+            <del>{formatPrice(product.oldPrice)}</del>
+          )}
+        </div>
+
+        {product.stock <= 5 && (
+          <p className="stock-warning">
+            Only {product.stock} left!
+          </p>
+        )}
+
+        <button
+          className="add-cart-button"
+          type="button"
+          onClick={() => onAddToCart(product)}
+          disabled={product.stock <= 0}
+        >
+          ADD TO CART <span>+</span>
+        </button>
+
+        <button
+          className="outfit-add-button"
+          type="button"
+          onClick={() => onAddToOutfit(product)}
+        >
+          + Add to Smart Outfit
+        </button>
+      </div>
+    </article>
+  );
+});
+
+// ========================================
 // HOME COMPONENT
 // ========================================
 
@@ -148,19 +277,19 @@ export default function Home() {
   const [sort, setSort] = useState("featured");
   const [selectedCategory, setSelectedCategory] = useState("All");
 
-  // BACKEND PRODUCTS AND CATEGORIES
+  // BACKEND DATA
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState("");
 
-  // CART AND WISHLIST
+  // BACKEND CART
   const [cart, setCart] = useState([]);
+  const [cartLoading, setCartLoading] = useState(false);
+
+  // BACKEND WISHLIST
   const [wishlist, setWishlist] = useState([]);
   const [wishlistLoading, setWishlistLoading] = useState(false);
-
-  const [cartOwnerKey, setCartOwnerKey] = useState(null);
-  const [wishlistOwnerKey, setWishlistOwnerKey] = useState(null);
 
   // AUTHENTICATION
   const [authChecked, setAuthChecked] = useState(false);
@@ -192,7 +321,7 @@ export default function Home() {
   useEffect(() => {
     let active = true;
 
-    const checkUserAuth = async () => {
+    const checkUserAuth = async ({ showLoading = false } = {}) => {
       const accessToken = localStorage.getItem("user_access");
 
       if (!accessToken) {
@@ -204,7 +333,9 @@ export default function Home() {
         return;
       }
 
-      setAuthChecked(false);
+      if (showLoading && active) {
+        setAuthChecked(false);
+      }
 
       try {
         const response = await api.get("auth/profile/");
@@ -234,74 +365,71 @@ export default function Home() {
       }
     };
 
-    checkUserAuth();
+    checkUserAuth({ showLoading: true });
 
-    window.addEventListener("authChanged", checkUserAuth);
-    window.addEventListener("profileUpdated", checkUserAuth);
+    const onAuthChanged = () =>
+      checkUserAuth({ showLoading: false });
+
+    const onProfileUpdated = () =>
+      checkUserAuth({ showLoading: false });
+
+    window.addEventListener("authChanged", onAuthChanged);
+    window.addEventListener("profileUpdated", onProfileUpdated);
 
     return () => {
       active = false;
-      window.removeEventListener("authChanged", checkUserAuth);
-      window.removeEventListener("profileUpdated", checkUserAuth);
+      window.removeEventListener("authChanged", onAuthChanged);
+      window.removeEventListener("profileUpdated", onProfileUpdated);
     };
   }, []);
 
   // ========================================
-  // FETCH CUSTOMER PRODUCTS
+  // FETCH PRODUCTS
   // ========================================
+
+  const fetchProducts = useCallback(async () => {
+    setProductsLoading(true);
+    setProductsError("");
+
+    try {
+      const response = await api.get("customer/products/", {
+        params: {
+          page: 1,
+          page_size: 50,
+        },
+      });
+
+      const data = response.data;
+
+      const productList = Array.isArray(data)
+        ? data
+        : data?.results || [];
+
+      const formattedProducts = productList
+        .map(formatProduct)
+        .filter((product) => product.stock > 0);
+
+      setProducts(formattedProducts);
+    } catch (error) {
+      console.error(
+        "CUSTOMER PRODUCTS ERROR:",
+        error.response?.data || error.message
+      );
+
+      setProductsError(
+        "Unable to load products. Please try again."
+      );
+    } finally {
+      setProductsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-
-    const fetchProducts = async () => {
-      setProductsLoading(true);
-      setProductsError("");
-
-      try {
-        const response = await api.get("customer/products/", {
-          params: {
-            page: 1,
-            page_size: 50,
-          },
-        });
-
-        const data = response.data;
-        const productList = Array.isArray(data)
-          ? data
-          : data.results || [];
-
-        const formattedProducts = productList
-          .map(formatProduct)
-          .filter((product) => product.stock > 0);
-
-        if (active) {
-          setProducts(formattedProducts);
-        }
-      } catch (error) {
-        console.error(
-          "CUSTOMER PRODUCTS ERROR:",
-          error.response?.data || error.message
-        );
-
-        if (active) {
-          setProductsError("Unable to load products. Please try again.");
-        }
-      } finally {
-        if (active) {
-          setProductsLoading(false);
-        }
-      }
-    };
-
     fetchProducts();
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  }, [fetchProducts]);
 
   // ========================================
-  // FETCH CUSTOMER CATEGORIES
+  // FETCH CATEGORIES
   // ========================================
 
   useEffect(() => {
@@ -312,9 +440,10 @@ export default function Home() {
         const response = await api.get("customer/categories/");
 
         const data = response.data;
+
         const categoryList = Array.isArray(data)
           ? data
-          : data.results || [];
+          : data?.results || [];
 
         if (active) {
           setCategories(categoryList);
@@ -335,35 +464,45 @@ export default function Home() {
   }, []);
 
   // ========================================
-  // CUSTOMER STORAGE
+  // FETCH BACKEND CART
   // ========================================
 
-  const userStorageId =
-    profile?.id ?? profile?.email ?? profile?.username;
-
-  const userCartKey = userStorageId
-    ? `${CART_KEY}_${String(userStorageId).toLowerCase()}`
-    : null;
-
-  const userWishlistKey = userStorageId
-    ? `${WISHLIST_KEY}_${String(userStorageId).toLowerCase()}`
-    : null;
-
-  useEffect(() => {
-    if (!userCartKey || !userWishlistKey) {
+  const fetchCart = useCallback(async () => {
+    if (!profile || !localStorage.getItem("user_access")) {
       setCart([]);
-      setWishlist([]);
-      setCartOwnerKey(null);
-      setWishlistOwnerKey(null);
       return;
     }
 
-    setCart(readStorage(userCartKey));
-    setCartOwnerKey(userCartKey);
-  }, [userCartKey, userWishlistKey]);
+    try {
+      setCartLoading(true);
+
+      const response = await api.get("cart/");
+
+      const items = Array.isArray(response.data?.items)
+        ? response.data.items
+        : [];
+
+      setCart(items);
+    } catch (error) {
+      console.error(
+        "FETCH CART ERROR:",
+        error.response?.data || error.message
+      );
+
+      if (error.response?.status === 401) {
+        setCart([]);
+      }
+    } finally {
+      setCartLoading(false);
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    fetchCart();
+  }, [fetchCart]);
 
   // ========================================
-  // FETCH WISHLIST FROM BACKEND
+  // FETCH BACKEND WISHLIST
   // ========================================
 
   useEffect(() => {
@@ -372,7 +511,7 @@ export default function Home() {
     const fetchWishlist = async () => {
       if (!profile || !localStorage.getItem("user_access")) {
         setWishlist([]);
-        setWishlistOwnerKey(null);
+        setWishlistLoading(false);
         return;
       }
 
@@ -389,7 +528,6 @@ export default function Home() {
 
         if (active) {
           setWishlist(items);
-          setWishlistOwnerKey(userWishlistKey);
         }
       } catch (error) {
         console.error(
@@ -412,32 +550,56 @@ export default function Home() {
     return () => {
       active = false;
     };
-  }, [profile, userWishlistKey]);
-
-  // SAVE CART
-  useEffect(() => {
-    if (userCartKey && cartOwnerKey === userCartKey) {
-      localStorage.setItem(userCartKey, JSON.stringify(cart));
-    }
-  }, [cart, cartOwnerKey, userCartKey]);
+  }, [profile]);
 
   // ========================================
   // CART CALCULATIONS
   // ========================================
 
-  const cartCount = cart.reduce(
-    (total, item) => total + Number(item.quantity || 1),
-    0
+  const cartCount = useMemo(
+    () =>
+      cart.reduce(
+        (total, item) =>
+          total + Number(item.quantity || 0),
+        0
+      ),
+    [cart]
   );
 
-  const cartTotal = cart.reduce(
-    (total, item) =>
-      total + Number(item.price || 0) * Number(item.quantity || 1),
-    0
+  const cartTotal = useMemo(
+    () =>
+      cart.reduce((total, item) => {
+        const price = Number(
+          item.variant_details?.current_price || 0
+        );
+
+        const quantity = Number(item.quantity || 0);
+
+        return total + price * quantity;
+      }, 0),
+    [cart]
   );
 
   // ========================================
-  // PRODUCT FILTERING AND SORTING
+  // WISHLIST PRODUCT IDS
+  // ========================================
+
+  const wishlistedProductIds = useMemo(() => {
+    const ids = new Set();
+
+    wishlist.forEach((item) => {
+      const id = getWishlistProductId(item);
+
+      if (id != null) {
+        ids.add(Number(id));
+      }
+    });
+
+    return ids;
+  }, [wishlist]);
+
+  // ========================================
+  // FILTER PRODUCTS
   // ========================================
 
   const filteredProducts = useMemo(() => {
@@ -450,7 +612,7 @@ export default function Home() {
     }
 
     if (search.trim()) {
-      const query = search.toLowerCase().trim();
+      const query = search.trim().toLowerCase();
 
       result = result.filter(
         (product) =>
@@ -460,14 +622,25 @@ export default function Home() {
       );
     }
 
-    if (sort === "low") {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sort === "high") {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sort === "az") {
-      result.sort((a, b) => a.name.localeCompare(b.name));
-    } else if (sort === "za") {
-      result.sort((a, b) => b.name.localeCompare(a.name));
+    switch (sort) {
+      case "low":
+        result.sort((a, b) => a.price - b.price);
+        break;
+
+      case "high":
+        result.sort((a, b) => b.price - a.price);
+        break;
+
+      case "az":
+        result.sort((a, b) => a.name.localeCompare(b.name));
+        break;
+
+      case "za":
+        result.sort((a, b) => b.name.localeCompare(a.name));
+        break;
+
+      default:
+        break;
     }
 
     return result;
@@ -477,9 +650,13 @@ export default function Home() {
   // SMART OUTFIT CALCULATIONS
   // ========================================
 
-  const outfitTotal = outfitItems.reduce(
-    (total, item) => total + Number(item.price || 0),
-    0
+  const outfitTotal = useMemo(
+    () =>
+      outfitItems.reduce(
+        (total, item) => total + Number(item.price || 0),
+        0
+      ),
+    [outfitItems]
   );
 
   const outfitRemaining = budget - outfitTotal;
@@ -488,172 +665,232 @@ export default function Home() {
   // LOGIN PROTECTION
   // ========================================
 
-  const requireLogin = (destination) => {
-    if (!authChecked) {
-      alert("Please wait. We are checking your account.");
-      return false;
-    }
+  const requireLogin = useCallback(
+    (destination) => {
+      if (!authChecked) {
+        alert("Please wait. We are checking your account.");
+        return false;
+      }
 
-    if (!profile) {
-      navigate("/login", {
-        state: {
-          from: {
-            pathname: destination,
+      if (!profile) {
+        navigate("/login", {
+          state: {
+            from: {
+              pathname: destination,
+            },
           },
-        },
-      });
+        });
 
-      return false;
-    }
+        return false;
+      }
 
-    return true;
-  };
+      return true;
+    },
+    [authChecked, profile, navigate]
+  );
 
   // ========================================
   // LOGOUT
   // ========================================
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     localStorage.removeItem("user_access");
     localStorage.removeItem("user_refresh");
 
     setProfile(null);
     setAuthChecked(true);
     setProfileMenu(false);
-
     setCart([]);
     setWishlist([]);
-
-    setCartOwnerKey(null);
-    setWishlistOwnerKey(null);
+    setOutfitItems([]);
 
     window.dispatchEvent(new Event("authChanged"));
+
     navigate("/", { replace: true });
-  };
+  }, [navigate]);
 
   // ========================================
-  // NAVIGATION HELPERS
+  // NAVIGATION
   // ========================================
 
-  const scrollToProducts = () => {
+  const scrollToProducts = useCallback(() => {
     document.getElementById("trending")?.scrollIntoView({
       behavior: "smooth",
     });
 
     setMobileMenu(false);
-  };
+  }, []);
 
-  const handleSearch = (event) => {
-    event.preventDefault();
-    scrollToProducts();
-  };
+  const handleSearch = useCallback(
+    (event) => {
+      event.preventDefault();
+      scrollToProducts();
+    },
+    [scrollToProducts]
+  );
 
-  const selectCategory = (category) => {
-    setSelectedCategory(category);
-    scrollToProducts();
-  };
+  const selectCategory = useCallback(
+    (category) => {
+      setSelectedCategory(category);
+      scrollToProducts();
+    },
+    [scrollToProducts]
+  );
 
-  const goToCategory = (category) => {
-    selectCategory(category);
-  };
+  const goToProduct = useCallback(
+    (productId) => {
+      navigate(`/products/${productId}`);
+    },
+    [navigate]
+  );
 
   // ========================================
-  // ADD TO CART
+  // ADD PRODUCT TO BACKEND CART
   // ========================================
 
-  const addToCart = (product) => {
-    if (!requireLogin("/cart")) return;
+  const addToCart = useCallback(
+    async (product) => {
+      if (!requireLogin("/cart")) return;
 
-    setCart((previous) => {
-      const existing = previous.find(
-        (item) => Number(item.id) === Number(product.id)
+      const selectedVariant = (product.variants || []).find(
+        (variant) =>
+          variant.is_active &&
+          Number(variant.stock || 0) > 0 &&
+          Number(variant.current_price || 0) > 0 &&
+          variant.id != null
       );
 
-      if (existing) {
-        return previous.map((item) =>
-          Number(item.id) === Number(product.id)
-            ? {
-                ...item,
-                quantity: Number(item.quantity || 1) + 1,
-              }
-            : item
+      if (!selectedVariant) {
+        alert(
+          "No available product variant found. Please try another product."
         );
+        return;
       }
 
-      return [...previous, { ...product, quantity: 1 }];
-    });
+      try {
+        const response = await api.post("cart/items/", {
+          variant: selectedVariant.id,
+          quantity: 1,
+        });
 
-    alert(`${product.name} added to your cart!`);
-  };
+        console.log(
+          "PRODUCT ADDED TO BACKEND CART:",
+          response.data
+        );
+
+        await fetchCart();
+
+        window.dispatchEvent(new Event("cartUpdated"));
+
+        alert(`${product.name} added to your cart!`);
+      } catch (error) {
+        console.error(
+          "ADD TO CART ERROR:",
+          error.response?.data || error.message
+        );
+
+        if (error.response?.status === 401) {
+          navigate("/login", {
+            state: {
+              from: {
+                pathname: "/cart",
+              },
+            },
+          });
+
+          return;
+        }
+
+        const errorData = error.response?.data;
+
+        const message =
+          errorData?.error ||
+          errorData?.detail ||
+          errorData?.message ||
+          errorData?.variant?.[0] ||
+          "Unable to add product to cart. Please try again.";
+
+        alert(
+          Array.isArray(message)
+            ? message.join(", ")
+            : message
+        );
+      }
+    },
+    [requireLogin, fetchCart, navigate]
+  );
 
   // ========================================
   // WISHLIST
   // ========================================
 
-  const getWishlistProductId = (item) =>
-    item.product_details?.id ??
-    item.product?.id ??
-    item.product;
+  const toggleWishlist = useCallback(
+    async (product) => {
+      if (!requireLogin("/wishlist")) return;
 
-  const toggleWishlist = async (product) => {
-    if (!requireLogin("/wishlist")) return;
+      if (wishlistLoading) return;
 
-    try {
-      const existingItem = wishlist.find(
-        (item) =>
-          Number(getWishlistProductId(item)) === Number(product.id)
-      );
-
-      if (existingItem) {
-        await api.delete(`wishlist/items/${existingItem.id}/`);
-
-        setWishlist((previous) =>
-          previous.filter(
-            (item) => Number(item.id) !== Number(existingItem.id)
-          )
+      try {
+        const existingItem = wishlist.find(
+          (item) =>
+            Number(getWishlistProductId(item)) ===
+            Number(product.id)
         );
 
-        return;
-      }
+        if (existingItem) {
+          await api.delete(
+            `wishlist/items/${existingItem.id}/`
+          );
 
-      const response = await api.post("wishlist/items/", {
-        product_id: product.id,
-      });
+          setWishlist((previous) =>
+            previous.filter(
+              (item) =>
+                Number(item.id) !== Number(existingItem.id)
+            )
+          );
 
-      const savedItem = response.data?.item || response.data;
+          return;
+        }
 
-      setWishlist((previous) => [...previous, savedItem]);
-    } catch (error) {
-      console.error(
-        "WISHLIST ERROR:",
-        error.response?.data || error.message
-      );
-
-      if (error.response?.status === 401) {
-        navigate("/login", {
-          state: {
-            from: {
-              pathname: "/wishlist",
-            },
-          },
+        const response = await api.post("wishlist/items/", {
+          product_id: product.id,
         });
-      } else {
-        const errorMessage =
-          error.response?.data?.detail ||
-          error.response?.data?.message ||
-          error.response?.data?.product_id?.[0] ||
-          "Unable to update wishlist. Please try again.";
 
-        alert(errorMessage);
+        const savedItem = response.data?.item || response.data;
+
+        if (savedItem) {
+          setWishlist((previous) => [
+            ...previous,
+            savedItem,
+          ]);
+        }
+      } catch (error) {
+        console.error(
+          "WISHLIST ERROR:",
+          error.response?.data || error.message
+        );
+
+        if (error.response?.status === 401) {
+          navigate("/login", {
+            state: {
+              from: {
+                pathname: "/wishlist",
+              },
+            },
+          });
+        } else {
+          const errorMessage =
+            error.response?.data?.detail ||
+            error.response?.data?.message ||
+            error.response?.data?.product_id?.[0] ||
+            "Unable to update wishlist. Please try again.";
+
+          alert(errorMessage);
+        }
       }
-    }
-  };
-
-  const isWishlisted = (productId) =>
-    wishlist.some(
-      (item) =>
-        Number(getWishlistProductId(item)) === Number(productId)
-    );
+    },
+    [requireLogin, wishlist, wishlistLoading, navigate]
+  );
 
   // ========================================
   // COUPON
@@ -672,27 +909,43 @@ export default function Home() {
   // SMART OUTFIT BUILDER
   // ========================================
 
-  const addToOutfit = (product) => {
-    if (outfitItems.some((item) => item.id === product.id)) {
-      alert("This product is already in your outfit.");
-      return;
-    }
+  const addToOutfit = useCallback(
+    (product) => {
+      if (
+        outfitItems.some(
+          (item) => Number(item.id) === Number(product.id)
+        )
+      ) {
+        alert("This product is already in your outfit.");
+        return;
+      }
 
-    if (outfitTotal + product.price > budget) {
-      alert("This item exceeds your selected outfit budget.");
-      return;
-    }
+      if (outfitTotal + product.price > budget) {
+        alert("This item exceeds your selected outfit budget.");
+        return;
+      }
 
-    setOutfitItems((previous) => [...previous, product]);
-  };
+      setOutfitItems((previous) => [
+        ...previous,
+        product,
+      ]);
+    },
+    [outfitItems, outfitTotal, budget]
+  );
 
-  const removeFromOutfit = (productId) => {
+  const removeFromOutfit = useCallback((productId) => {
     setOutfitItems((previous) =>
-      previous.filter((item) => item.id !== productId)
+      previous.filter(
+        (item) => Number(item.id) !== Number(productId)
+      )
     );
-  };
+  }, []);
 
-  const addOutfitToCart = () => {
+  // ========================================
+  // ADD COMPLETE OUTFIT TO BACKEND CART
+  // ========================================
+
+  const addOutfitToCart = useCallback(async () => {
     if (!outfitItems.length) {
       alert("Please select some outfit items first.");
       return;
@@ -700,33 +953,54 @@ export default function Home() {
 
     if (!requireLogin("/cart")) return;
 
-    setCart((previous) => {
-      const updated = [...previous];
-
-      outfitItems.forEach((product) => {
-        const existingIndex = updated.findIndex(
-          (item) => item.id === product.id
+    try {
+      for (const product of outfitItems) {
+        const selectedVariant = (product.variants || []).find(
+          (variant) =>
+            variant.is_active &&
+            Number(variant.stock || 0) > 0 &&
+            Number(variant.current_price || 0) > 0 &&
+            variant.id != null
         );
 
-        if (existingIndex !== -1) {
-          updated[existingIndex] = {
-            ...updated[existingIndex],
-            quantity:
-              Number(updated[existingIndex].quantity || 1) + 1,
-          };
-        } else {
-          updated.push({
-            ...product,
-            quantity: 1,
-          });
+        if (!selectedVariant) {
+          throw new Error(
+            `${product.name} is currently unavailable.`
+          );
         }
-      });
 
-      return updated;
-    });
+        await api.post("cart/items/", {
+          variant: selectedVariant.id,
+          quantity: 1,
+        });
+      }
 
-    alert("Your complete outfit has been added to cart!");
-  };
+      await fetchCart();
+
+      window.dispatchEvent(new Event("cartUpdated"));
+
+      alert("Your complete outfit has been added to cart!");
+
+      setOutfitItems([]);
+    } catch (error) {
+      console.error(
+        "ADD OUTFIT TO CART ERROR:",
+        error.response?.data || error.message
+      );
+
+      const errorData = error.response?.data;
+
+      const message =
+        error.message ||
+        errorData?.error ||
+        errorData?.detail ||
+        "Unable to add complete outfit.";
+
+      alert(message);
+
+      await fetchCart();
+    }
+  }, [outfitItems, requireLogin, fetchCart]);
 
   // ========================================
   // SHOPPING ASSISTANT
@@ -742,21 +1016,31 @@ export default function Home() {
     let reply =
       "Thank you for contacting STYLO! Explore our collection or contact our support team for more help.";
 
-    if (question.includes("abaya") || question.includes("modest")) {
-      reply = "Explore our Modest Wear collection for elegant styles.";
-    } else if (question.includes("party") || question.includes("occasion")) {
-      reply = "Our Party Wear collection has beautiful styles for special occasions.";
+    if (
+      question.includes("abaya") ||
+      question.includes("modest")
+    ) {
+      reply =
+        "Explore our Modest Wear collection for elegant styles.";
+    } else if (
+      question.includes("party") ||
+      question.includes("occasion")
+    ) {
+      reply =
+        "Our Party Wear collection has beautiful styles for special occasions.";
     } else if (
       question.includes("budget") ||
       question.includes("3000") ||
       question.includes("outfit")
     ) {
-      reply = "Try our Smart Outfit Builder to create a look within your budget.";
+      reply =
+        "Try our Smart Outfit Builder to create a look within your budget.";
     } else if (
       question.includes("jewellery") ||
       question.includes("accessory")
     ) {
-      reply = "Check our Jewellery and Accessories collections.";
+      reply =
+        "Check our Jewellery and Accessories collections.";
     } else if (question.includes("cart")) {
       reply = profile
         ? `You currently have ${cartCount} item(s) in your cart. Your cart total is ${formatPrice(cartTotal)}.`
@@ -779,11 +1063,16 @@ export default function Home() {
     event.preventDefault();
 
     if (!newsletterEmail.trim()) {
-      setNewsletterMessage("Please enter your email address.");
+      setNewsletterMessage(
+        "Please enter your email address."
+      );
       return;
     }
 
-    setNewsletterMessage("Thank you for subscribing to STYLO updates!");
+    setNewsletterMessage(
+      "Thank you for subscribing to STYLO updates!"
+    );
+
     setNewsletterEmail("");
   };
 
@@ -793,7 +1082,6 @@ export default function Home() {
 
   return (
     <main className="stylo-home">
-
       <div className="announcement-bar">
         <p>
           ✦ FREE SHIPPING ON ORDERS ABOVE ₹1,999 ✦
@@ -801,58 +1089,103 @@ export default function Home() {
         </p>
       </div>
 
+      {/* NAVBAR */}
+
       <header className="stylo-navbar">
         <div className="navbar-inner">
-
           <Link to="/" className="stylo-logo">
             STYLO<span>.</span>
             <small>THE ART OF DRESSING</small>
           </Link>
 
-          <nav className={`desktop-nav ${mobileMenu ? "nav-open" : ""}`}>
-            <a href="#home" onClick={() => setMobileMenu(false)}>Home</a>
-            <a href="#categories" onClick={() => setMobileMenu(false)}>Categories</a>
-            <a href="#trending" onClick={() => setMobileMenu(false)}>New Arrivals</a>
-            <a href="#smart-outfit" onClick={() => setMobileMenu(false)}>Smart Outfit</a>
-            <a href="#about" onClick={() => setMobileMenu(false)}>About</a>
+          <nav
+            className={`desktop-nav ${
+              mobileMenu ? "nav-open" : ""
+            }`}
+          >
+            <a href="#home" onClick={() => setMobileMenu(false)}>
+              Home
+            </a>
+
+            <a
+              href="#categories"
+              onClick={() => setMobileMenu(false)}
+            >
+              Categories
+            </a>
+
+            <a
+              href="#trending"
+              onClick={() => setMobileMenu(false)}
+            >
+              New Arrivals
+            </a>
+
+            <a
+              href="#smart-outfit"
+              onClick={() => setMobileMenu(false)}
+            >
+              Smart Outfit
+            </a>
+
+            <a href="#about" onClick={() => setMobileMenu(false)}>
+              About
+            </a>
           </nav>
 
           <form className="navbar-search" onSubmit={handleSearch}>
             <SearchIcon />
+
             <input
               type="search"
               placeholder="Search dresses, accessories..."
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
             />
+
             <button type="submit">Search</button>
           </form>
 
           <div className="navbar-actions">
-
             <Link
               to={profile ? "/wishlist" : "/login"}
-              state={profile ? undefined : { from: { pathname: "/wishlist" } }}
+              state={
+                profile
+                  ? undefined
+                  : { from: { pathname: "/wishlist" } }
+              }
               className="icon-button"
               aria-label="Wishlist"
               title="Wishlist"
             >
               <HeartIcon />
+
               {profile && wishlist.length > 0 && (
-                <span className="icon-count">{wishlist.length}</span>
+                <span className="icon-count">
+                  {wishlist.length}
+                </span>
               )}
             </Link>
 
             <Link
               to={profile ? "/cart" : "/login"}
-              state={profile ? undefined : { from: { pathname: "/cart" } }}
+              state={
+                profile
+                  ? undefined
+                  : { from: { pathname: "/cart" } }
+              }
               className="icon-button"
               aria-label="Shopping cart"
               title="Shopping cart"
             >
               <CartIcon />
+
               {profile && cartCount > 0 && (
-                <span className="icon-count">{cartCount}</span>
+                <span className="icon-count">
+                  {cartCount}
+                </span>
               )}
             </Link>
 
@@ -866,26 +1199,71 @@ export default function Home() {
                 <button
                   className="profile-button"
                   type="button"
-                  onClick={() => setProfileMenu((previous) => !previous)}
+                  onClick={() =>
+                    setProfileMenu((previous) => !previous)
+                  }
                   aria-expanded={profileMenu}
                 >
                   <UserIcon />
-                  <span>Account</span>
+
+                  <span>
+                    {profile.first_name ||
+                      profile.username ||
+                      "Account"}
+                  </span>
                 </button>
 
                 {profileMenu && (
                   <div className="profile-dropdown">
                     <p>
-                      Hello, {profile.first_name || profile.username || profile.email || "Customer"}
+                      Hello,{" "}
+                      {profile.first_name ||
+                        profile.username ||
+                        profile.email ||
+                        "Customer"}
                     </p>
 
-                    <Link to="/profile" onClick={() => setProfileMenu(false)}>My Profile</Link>
-                    <Link to="/addresses" onClick={() => setProfileMenu(false)}>My Addresses</Link>
-                    <Link to="/orders" onClick={() => setProfileMenu(false)}>My Orders</Link>
-                    <Link to="/wishlist" onClick={() => setProfileMenu(false)}>My Wishlist</Link>
-                    <Link to="/cart" onClick={() => setProfileMenu(false)}>My Cart</Link>
+                    <Link
+                      to="/profile"
+                      onClick={() => setProfileMenu(false)}
+                    >
+                      My Profile
+                    </Link>
 
-                    <button type="button" onClick={handleLogout}>Logout</button>
+                    <Link
+                      to="/addresses"
+                      onClick={() => setProfileMenu(false)}
+                    >
+                      My Addresses
+                    </Link>
+
+                    <Link
+                      to="/my-orders"
+                      onClick={() => setProfileMenu(false)}
+                    >
+                      My Orders
+                    </Link>
+
+                    <Link
+                      to="/wishlist"
+                      onClick={() => setProfileMenu(false)}
+                    >
+                      My Wishlist
+                    </Link>
+
+                    <Link
+                      to="/cart"
+                      onClick={() => setProfileMenu(false)}
+                    >
+                      My Cart
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                    >
+                      Logout
+                    </button>
                   </div>
                 )}
               </div>
@@ -899,8 +1277,11 @@ export default function Home() {
             <button
               type="button"
               className="mobile-menu-button"
-              onClick={() => setMobileMenu((previous) => !previous)}
+              onClick={() =>
+                setMobileMenu((previous) => !previous)
+              }
               aria-label="Toggle navigation"
+              aria-expanded={mobileMenu}
             >
               {mobileMenu ? <CloseIcon /> : <MenuIcon />}
             </button>
@@ -909,41 +1290,71 @@ export default function Home() {
 
         <form className="mobile-search" onSubmit={handleSearch}>
           <SearchIcon />
+
           <input
             type="search"
             placeholder="Search your style..."
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) =>
+              setSearch(event.target.value)
+            }
           />
+
           <button type="submit">Search</button>
         </form>
       </header>
 
+      {/* COUPON */}
+
       <section className="coupon-strip">
         <div>
           <span className="coupon-label">WELCOME OFFER</span>
+
           <p>
             Enjoy <strong>10% OFF</strong> on your first purchase.
             Use code <strong>STYLO10</strong>
           </p>
         </div>
-        <button onClick={copyCoupon} type="button">COPY CODE</button>
+
+        <button onClick={copyCoupon} type="button">
+          COPY CODE
+        </button>
       </section>
+
+      {/* HERO */}
 
       <section className="hero-section" id="home">
         <div className="hero-content">
-          <span className="eyebrow">THE STYLO EDIT · 2026</span>
-          <h1>Elegance in<br /><em>Every Moment.</em></h1>
+          <span className="eyebrow">
+            THE STYLO EDIT · 2026
+          </span>
+
+          <h1>
+            Elegance in
+            <br />
+            <em>Every Moment.</em>
+          </h1>
+
           <p className="hero-description">
-            Discover a world of timeless fashion, effortless elegance
-            and styles that celebrate the woman you are.
+            Discover a world of timeless fashion, effortless
+            elegance and styles that celebrate the woman you are.
           </p>
 
           <div className="hero-buttons">
-            <button className="primary-button" onClick={scrollToProducts} type="button">
+            <button
+              className="primary-button"
+              onClick={scrollToProducts}
+              type="button"
+            >
               SHOP THE COLLECTION <span>→</span>
             </button>
-            <a href="#categories" className="secondary-button">Explore Categories</a>
+
+            <a
+              href="#categories"
+              className="secondary-button"
+            >
+              Explore Categories
+            </a>
           </div>
 
           <div className="hero-note">
@@ -965,6 +1376,7 @@ export default function Home() {
 
           <div className="hero-floating-card">
             <span>✦</span>
+
             <div>
               <strong>Style that speaks</strong>
               <small>Confidence in every outfit</small>
@@ -973,32 +1385,51 @@ export default function Home() {
         </div>
       </section>
 
+      {/* BENEFITS */}
+
       <section className="benefits-section">
         <div className="benefit-item">
           <span>✧</span>
-          <div><strong>Curated Collections</strong><small>Styles worth discovering</small></div>
+          <div>
+            <strong>Curated Collections</strong>
+            <small>Styles worth discovering</small>
+          </div>
         </div>
+
         <div className="benefit-item">
           <span>♡</span>
-          <div><strong>Made for You</strong><small>Fashion meets individuality</small></div>
+          <div>
+            <strong>Made for You</strong>
+            <small>Fashion meets individuality</small>
+          </div>
         </div>
+
         <div className="benefit-item">
           <span>♧</span>
-          <div><strong>Secure Shopping</strong><small>A smooth shopping experience</small></div>
+          <div>
+            <strong>Secure Shopping</strong>
+            <small>A smooth shopping experience</small>
+          </div>
         </div>
+
         <div className="benefit-item">
           <span>✦</span>
-          <div><strong>Special Offers</strong><small>More style, more value</small></div>
+          <div>
+            <strong>Special Offers</strong>
+            <small>More style, more value</small>
+          </div>
         </div>
       </section>
 
-      {/* CATEGORIES FROM DATABASE */}
+      {/* CATEGORIES */}
 
       <section className="categories-section" id="categories">
         <div className="section-heading">
           <span className="eyebrow">EXPLORE YOUR STYLE</span>
           <h2>Shop by Category</h2>
-          <p>Find the pieces that make your style uniquely yours.</p>
+          <p>
+            Find the pieces that make your style uniquely yours.
+          </p>
         </div>
 
         <div className="category-grid">
@@ -1006,13 +1437,26 @@ export default function Home() {
             <button
               className="category-card"
               key={category.id}
-              onClick={() => goToCategory(category.name)}
+              onClick={() => selectCategory(category.name)}
               type="button"
             >
               <img
-                src={category.image || ""}
+                src={getImageUrl(
+                  category.image_url ||
+                    category.image ||
+                    category.category_image
+                )}
                 alt={category.name}
+                loading="lazy"
+                onError={(event) => {
+                  console.error(
+                    "CATEGORY IMAGE ERROR:",
+                    category.name,
+                    event.currentTarget.src
+                  );
+                }}
               />
+
               <div className="category-overlay">
                 <span>{category.name}</span>
                 <small>EXPLORE COLLECTION →</small>
@@ -1026,28 +1470,44 @@ export default function Home() {
         </div>
       </section>
 
+      {/* PROMOTION */}
+
       <section className="promotion-section">
         <div className="promotion-image">
           <img
             src="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=1200"
             alt="Women's fashion editorial"
+            loading="lazy"
           />
         </div>
 
         <div className="promotion-content">
           <span className="eyebrow">A LITTLE MORE YOU</span>
-          <h2>Your style.<br />Your story.<br /><em>Your STYLO.</em></h2>
+
+          <h2>
+            Your style.
+            <br />
+            Your story.
+            <br />
+            <em>Your STYLO.</em>
+          </h2>
+
           <p>
-            Fashion is more than what you wear. It is how you express
-            yourself, every single day.
+            Fashion is more than what you wear. It is how you
+            express yourself, every single day.
           </p>
-          <button type="button" className="primary-button" onClick={scrollToProducts}>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={scrollToProducts}
+          >
             DISCOVER MORE →
           </button>
         </div>
       </section>
 
-      {/* PRODUCTS FROM DATABASE */}
+      {/* TRENDING PRODUCTS */}
 
       <section className="trending-section" id="trending">
         <div className="section-heading">
@@ -1065,7 +1525,11 @@ export default function Home() {
               <button
                 key={category}
                 type="button"
-                className={selectedCategory === category ? "filter-active" : ""}
+                className={
+                  selectedCategory === category
+                    ? "filter-active"
+                    : ""
+                }
                 onClick={() => setSelectedCategory(category)}
               >
                 {category}
@@ -1093,7 +1557,8 @@ export default function Home() {
         ) : productsError ? (
           <div className="no-products">
             <h3>{productsError}</h3>
-            <button type="button" onClick={() => window.location.reload()}>
+
+            <button type="button" onClick={fetchProducts}>
               Try Again
             </button>
           </div>
@@ -1101,88 +1566,26 @@ export default function Home() {
           <div className="product-grid">
             {filteredProducts.length > 0 ? (
               filteredProducts.map((product) => (
-                <article className="product-card" key={product.id}>
-                  <div className="product-image-wrapper">
-                    {product.image ? (
-                      <img src={product.image} alt={product.name} />
-                    ) : (
-                      <div className="product-image-placeholder">
-                        Image unavailable
-                      </div>
-                    )}
-
-                    {product.oldPrice > product.price && (
-                      <span className="product-discount">
-                        {Math.round(
-                          ((product.oldPrice - product.price) / product.oldPrice) * 100
-                        )}% OFF
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      className={`wishlist-button ${isWishlisted(product.id) ? "wishlisted" : ""}`}
-                      onClick={() => toggleWishlist(product)}
-                      aria-label="Toggle wishlist"
-                    >
-                      <HeartIcon filled={isWishlisted(product.id)} />
-                    </button>
-
-                    <button
-                      className="quick-view-button"
-                      type="button"
-                      onClick={() => navigate(`/products/${product.id}`)}
-                    >
-                      QUICK VIEW
-                    </button>
-                  </div>
-
-                  <div className="product-details">
-                    <span className="product-category">{product.category}</span>
-                    <h3>{product.name}</h3>
-
-                    {product.rating && (
-                      <div className="product-rating">
-                        <span>★</span> {product.rating}
-                      </div>
-                    )}
-
-                    <div className="product-price">
-                      <strong>{formatPrice(product.price)}</strong>
-                      {product.oldPrice > product.price && (
-                        <del>{formatPrice(product.oldPrice)}</del>
-                      )}
-                    </div>
-
-                    {product.stock <= 5 && (
-                      <p className="stock-warning">
-                        Only {product.stock} left!
-                      </p>
-                    )}
-
-                    <button
-                      className="add-cart-button"
-                      type="button"
-                      onClick={() => addToCart(product)}
-                    >
-                      ADD TO CART <span>+</span>
-                    </button>
-
-                    <button
-                      className="outfit-add-button"
-                      type="button"
-                      onClick={() => addToOutfit(product)}
-                    >
-                      + Add to Smart Outfit
-                    </button>
-                  </div>
-                </article>
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  isWishlisted={wishlistedProductIds.has(
+                    Number(product.id)
+                  )}
+                  onToggleWishlist={toggleWishlist}
+                  onAddToCart={addToCart}
+                  onAddToOutfit={addToOutfit}
+                  onQuickView={goToProduct}
+                />
               ))
             ) : (
               <div className="no-products">
                 <span>⌕</span>
                 <h3>No products found</h3>
-                <p>Try another search or category.</p>
+                <p>
+                  Try another search or category.
+                </p>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1210,10 +1613,21 @@ export default function Home() {
 
       {/* SMART OUTFIT BUILDER */}
 
-      <section className="smart-outfit-section" id="smart-outfit">
+      <section
+        className="smart-outfit-section"
+        id="smart-outfit"
+      >
         <div className="outfit-intro">
-          <span className="eyebrow">YOUR PERSONAL STYLE STUDIO</span>
-          <h2>One Budget.<br />One Complete <em>Look.</em></h2>
+          <span className="eyebrow">
+            YOUR PERSONAL STYLE STUDIO
+          </span>
+
+          <h2>
+            One Budget.
+            <br />
+            One Complete <em>Look.</em>
+          </h2>
+
           <p>
             Create a beautiful outfit with clothes and accessories
             that match your style and your budget.
@@ -1231,7 +1645,10 @@ export default function Home() {
               max="10000"
               step="500"
               value={budget}
-              onChange={(event) => setBudget(Number(event.target.value))}
+              onChange={(event) =>
+                setBudget(Number(event.target.value))
+              }
+              aria-label="Outfit budget"
             />
 
             <div className="budget-range">
@@ -1247,18 +1664,33 @@ export default function Home() {
               <span className="eyebrow">MY OUTFIT</span>
               <h3>Build Your Look</h3>
             </div>
-            <span className="outfit-count">{outfitItems.length} ITEMS</span>
+
+            <span className="outfit-count">
+              {outfitItems.length} ITEMS
+            </span>
           </div>
 
           <div className="outfit-selected-items">
             {outfitItems.length > 0 ? (
               outfitItems.map((item) => (
                 <div className="outfit-item" key={item.id}>
-                  <img src={item.image} alt={item.name} />
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="product-image-placeholder">
+                      No image
+                    </div>
+                  )}
+
                   <div>
                     <strong>{item.name}</strong>
                     <span>{formatPrice(item.price)}</span>
                   </div>
+
                   <button
                     type="button"
                     onClick={() => removeFromOutfit(item.id)}
@@ -1273,8 +1705,8 @@ export default function Home() {
                 <span>✧</span>
                 <h4>Your look starts here</h4>
                 <p>
-                  Select products from the collection to create your
-                  complete outfit.
+                  Select products from the collection to create
+                  your complete outfit.
                 </p>
               </div>
             )}
@@ -1288,7 +1720,11 @@ export default function Home() {
 
             <div>
               <span>Remaining budget</span>
-              <strong className={outfitRemaining < 0 ? "over-budget" : ""}>
+              <strong
+                className={
+                  outfitRemaining < 0 ? "over-budget" : ""
+                }
+              >
                 {formatPrice(outfitRemaining)}
               </strong>
             </div>
@@ -1296,7 +1732,10 @@ export default function Home() {
             <div className="budget-progress">
               <div
                 style={{
-                  width: `${Math.min((outfitTotal / budget) * 100, 100)}%`,
+                  width: `${Math.min(
+                    (outfitTotal / budget) * 100,
+                    100
+                  )}%`,
                 }}
               />
             </div>
@@ -1313,24 +1752,35 @@ export default function Home() {
         </div>
       </section>
 
-      {/* STYLE EDITORIAL */}
+      {/* EDITORIAL */}
 
       <section className="editorial-section" id="about">
         <div className="editorial-image">
           <img
             src="https://images.unsplash.com/photo-1525507119028-ed4c629a60a3?w=1000"
             alt="Fashion collection"
+            loading="lazy"
           />
         </div>
 
         <div className="editorial-content">
-          <span className="eyebrow">THE STYLO PHILOSOPHY</span>
-          <h2>Beauty in<br />the details.</h2>
+          <span className="eyebrow">
+            THE STYLO PHILOSOPHY
+          </span>
+
+          <h2>
+            Beauty in
+            <br />
+            the details.
+          </h2>
+
           <p>
-            We believe that every woman deserves to feel confident,
-            comfortable and beautiful. STYLO brings together thoughtfully
-            selected styles to help you express your individuality.
+            We believe that every woman deserves to feel
+            confident, comfortable and beautiful. STYLO brings
+            together thoughtfully selected styles to help you
+            express your individuality.
           </p>
+
           <a href="#trending" className="text-link">
             EXPLORE OUR COLLECTION <span>→</span>
           </a>
@@ -1341,27 +1791,40 @@ export default function Home() {
 
       <section className="newsletter-section">
         <div>
-          <span className="eyebrow">STAY IN THE STYLE LOOP</span>
+          <span className="eyebrow">
+            STAY IN THE STYLE LOOP
+          </span>
+
           <h2>A little love in your inbox.</h2>
+
           <p>
-            Subscribe for new arrivals, fashion inspiration and
-            exclusive offers.
+            Subscribe for new arrivals, fashion inspiration
+            and exclusive offers.
           </p>
         </div>
 
-        <form className="newsletter-form" onSubmit={handleNewsletter}>
+        <form
+          className="newsletter-form"
+          onSubmit={handleNewsletter}
+        >
           <input
             type="email"
             placeholder="Enter your email address"
             value={newsletterEmail}
-            onChange={(event) => setNewsletterEmail(event.target.value)}
+            onChange={(event) =>
+              setNewsletterEmail(event.target.value)
+            }
             required
           />
 
-          <button type="submit">SUBSCRIBE →</button>
+          <button type="submit">
+            SUBSCRIBE →
+          </button>
 
           {newsletterMessage && (
-            <p className="form-message">{newsletterMessage}</p>
+            <p className="form-message" role="status">
+              {newsletterMessage}
+            </p>
           )}
         </form>
       </section>
@@ -1377,8 +1840,8 @@ export default function Home() {
             </Link>
 
             <p>
-              Discover your signature style with thoughtfully curated
-              fashion, made to celebrate you.
+              Discover your signature style with thoughtfully
+              curated fashion, made to celebrate you.
             </p>
           </div>
 
@@ -1394,28 +1857,44 @@ export default function Home() {
 
             <Link
               to={profile ? "/profile" : "/login"}
-              state={profile ? undefined : { from: { pathname: "/profile" } }}
+              state={
+                profile
+                  ? undefined
+                  : { from: { pathname: "/profile" } }
+              }
             >
               My Profile
             </Link>
 
             <Link
               to={profile ? "/orders" : "/login"}
-              state={profile ? undefined : { from: { pathname: "/orders" } }}
+              state={
+                profile
+                  ? undefined
+                  : { from: { pathname: "/orders" } }
+              }
             >
               My Orders
             </Link>
 
             <Link
               to={profile ? "/wishlist" : "/login"}
-              state={profile ? undefined : { from: { pathname: "/wishlist" } }}
+              state={
+                profile
+                  ? undefined
+                  : { from: { pathname: "/wishlist" } }
+              }
             >
               Wishlist
             </Link>
 
             <Link
               to={profile ? "/cart" : "/login"}
-              state={profile ? undefined : { from: { pathname: "/cart" } }}
+              state={
+                profile
+                  ? undefined
+                  : { from: { pathname: "/cart" } }
+              }
             >
               Shopping Cart
             </Link>
@@ -1423,9 +1902,13 @@ export default function Home() {
 
           <div className="footer-column">
             <h4>HELP & SUPPORT</h4>
-            <a href="mailto:support@stylo.com">Contact Us</a>
+            <a href="mailto:support@stylo.com">
+              Contact Us
+            </a>
             <a href="#about">About STYLO</a>
-            <a href="mailto:support@stylo.com">Customer Support</a>
+            <a href="mailto:support@stylo.com">
+              Customer Support
+            </a>
           </div>
         </div>
 
@@ -1440,8 +1923,11 @@ export default function Home() {
       <button
         type="button"
         className="assistant-toggle"
-        onClick={() => setAssistantOpen((previous) => !previous)}
+        onClick={() =>
+          setAssistantOpen((previous) => !previous)
+        }
         aria-label="Open shopping assistant"
+        aria-expanded={assistantOpen}
       >
         {assistantOpen ? "×" : "✦"}
       </button>
@@ -1451,7 +1937,9 @@ export default function Home() {
           <div className="assistant-header">
             <div>
               <span>✦ STYLO ASSISTANT</span>
-              <small>Here to help you find your style</small>
+              <small>
+                Here to help you find your style
+              </small>
             </div>
 
             <button
@@ -1464,14 +1952,18 @@ export default function Home() {
           </div>
 
           <div className="assistant-body">
-            <div className="assistant-message">{assistantReply}</div>
+            <div className="assistant-message">
+              {assistantReply}
+            </div>
 
             <div className="assistant-suggestions">
               <button
                 type="button"
                 onClick={() => {
                   setAssistantQuestion("Show me modest wear");
-                  setAssistantReply("Explore our Modest Wear category for graceful everyday styles.");
+                  setAssistantReply(
+                    "Explore our Modest Wear category for graceful everyday styles."
+                  );
                 }}
               >
                 Modest wear
@@ -1481,7 +1973,9 @@ export default function Home() {
                 type="button"
                 onClick={() => {
                   setAssistantQuestion("Show party wear");
-                  setAssistantReply("Explore our Party Wear collection for special occasions.");
+                  setAssistantReply(
+                    "Explore our Party Wear collection for special occasions."
+                  );
                 }}
               >
                 Party wear
@@ -1490,8 +1984,12 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => {
-                  setAssistantQuestion("Help me with my budget outfit");
-                  setAssistantReply("Use the Smart Outfit Builder to create a look within your budget.");
+                  setAssistantQuestion(
+                    "Help me with my budget outfit"
+                  );
+                  setAssistantReply(
+                    "Use the Smart Outfit Builder to create a look within your budget."
+                  );
                 }}
               >
                 Budget outfit
@@ -1499,19 +1997,25 @@ export default function Home() {
             </div>
           </div>
 
-          <form className="assistant-input" onSubmit={askAssistant}>
+          <form
+            className="assistant-input"
+            onSubmit={askAssistant}
+          >
             <input
               type="text"
               placeholder="Ask something..."
               value={assistantQuestion}
-              onChange={(event) => setAssistantQuestion(event.target.value)}
+              onChange={(event) =>
+                setAssistantQuestion(event.target.value)
+              }
             />
 
-            <button type="submit" aria-label="Send message">→</button>
+            <button type="submit" aria-label="Send message">
+              →
+            </button>
           </form>
         </div>
       )}
-
     </main>
   );
 }

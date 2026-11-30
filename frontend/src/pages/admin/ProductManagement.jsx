@@ -1,5 +1,6 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { adminApi } from "../../api";
 import "./ProductManagement.css";
 
@@ -71,6 +72,8 @@ function formatPrice(value) {
 }
 
 function ProductManagement() {
+  const navigate = useNavigate();
+
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [colors, setColors] = useState([]);
@@ -744,6 +747,14 @@ function ProductManagement() {
 
   return (
     <div className="product-management-page">
+      <button
+  type="button"
+  className="pm-back-btn"
+  onClick={() => navigate("/admin/dashboard")}
+>
+  <ArrowLeft size={18} />
+  Back to Dashboard
+</button>
       <div className="pm-header">
         <div>
           <span className="pm-eyebrow">STYLO ADMINISTRATION</span>
