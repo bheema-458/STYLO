@@ -101,7 +101,7 @@ const formatPrice = (price) =>
 
 const getBackendOrigin = () => {
   const baseURL =
-    api.defaults?.baseURL || "http://127.0.0.1:8000/api/";
+    api.defaults?.baseURL || "http://98.70.121.204/api/";
 
   return baseURL.replace(/\/api\/?$/, "").replace(/\/$/, "");
 };

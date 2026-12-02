@@ -49,7 +49,7 @@ function CategoryManagement() {
     }
 
     const baseURL =
-      adminApi.defaults.baseURL || "http://127.0.0.1:8000/api/";
+      adminApi.defaults.baseURL || "http://98.70.121.204/api/";
 
     const backendURL = baseURL.replace(/\/api\/?$/, "");
 
