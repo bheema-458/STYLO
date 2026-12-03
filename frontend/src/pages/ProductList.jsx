@@ -125,8 +125,8 @@ const getImageUrl = (image) => {
   }
 
   if (
-    imageUrl.startsWith("http://") ||
-    imageUrl.startsWith("https://") ||
+    imageUrl.startsWith("https://stylo-api.duckdns.org") ||
+    imageUrl.startsWith("https://stylo-api.duckdns.org") ||
     imageUrl.startsWith("data:")
   ) {
     return imageUrl;

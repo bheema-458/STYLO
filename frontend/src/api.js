@@ -6,7 +6,7 @@ import axios from "axios";
 // ========================================
 
 const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http:///api/";
+  import.meta.env.VITE_API_BASE_URL || "https://stylo-api.duckdns.org/api/";
 
 const createApiInstance = () => {
   return axios.create({

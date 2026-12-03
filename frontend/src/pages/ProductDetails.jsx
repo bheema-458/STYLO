@@ -35,7 +35,7 @@ function getImageUrl(value) {
   if (typeof image !== "string" || !image.trim()) return "";
 
   if (
-    image.startsWith("http://") ||
+    image.startsWith("https://") ||
     image.startsWith("https://") ||
     image.startsWith("data:")
   ) {
