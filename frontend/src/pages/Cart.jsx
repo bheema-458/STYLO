@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import api from "../api";
 import "./Cart.css";
 
-const BACKEND_URL = "http://98.70.121.204";
+const BACKEND_URL = "https://stylo-api.duckdns.org";
 
 const FREE_SHIPPING_LIMIT = 2000;
 const SHIPPING_CHARGE = 99;

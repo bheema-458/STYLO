@@ -101,7 +101,7 @@ const formatPrice = (price) =>
 
 const getBackendOrigin = () => {
   const baseURL =
-    api.defaults?.baseURL || "http://98.70.121.204/api/";
+    api.defaults?.baseURL || "https://stylo-api.duckdns.org";
 
   return baseURL.replace(/\/api\/?$/, "").replace(/\/$/, "");
 };

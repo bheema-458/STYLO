@@ -49,7 +49,7 @@ function CategoryManagement() {
     }
 
     const baseURL =
-      adminApi.defaults.baseURL || "http://98.70.121.204/api/";
+      adminApi.defaults.baseURL || "https://stylo-api.duckdns.org";
 
     const backendURL = baseURL.replace(/\/api\/?$/, "");
 
