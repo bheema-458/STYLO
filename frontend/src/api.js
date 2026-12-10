@@ -6,7 +6,7 @@ import axios from "axios";
 // ========================================
 
 const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || ""https://api.stylowear.in/api/";";
+  import.meta.env.VITE_API_BASE_URL || "https://api.stylowear.in/api/";
 
 const createApiInstance = () => {
   return axios.create({
