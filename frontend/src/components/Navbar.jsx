@@ -157,7 +157,7 @@ function Navbar() {
                 My Profile
               </Link>
 
-              <Link to="/my-orders" onClick={closeMobileMenu}>
+              <Link to="/orders" onClick={closeMobileMenu}>
                 <Package size={17} />
                 My Orders
               </Link>
@@ -272,7 +272,7 @@ function Navbar() {
                 </Link>
 
                 <Link
-                  to="/my-orders"
+                  to="/orders"
                   onClick={() => setMenuOpen(false)}
                 >
                   <Package size={16} />

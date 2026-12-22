@@ -101,7 +101,7 @@ const formatPrice = (price) =>
 
 const getBackendOrigin = () => {
   const baseURL =
-    api.defaults?.baseURL || "https://api.stylowear.in";
+    api.defaults?.baseURL || "https://stylo-api.duckdns.org";
 
   return baseURL.replace(/\/api\/?$/, "").replace(/\/$/, "");
 };
@@ -125,8 +125,8 @@ const getImageUrl = (image) => {
   }
 
   if (
-    imageUrl.startsWith("https://api.stylowear.in") ||
-    imageUrl.startsWith("https://www.api.stylowear.in") ||
+    imageUrl.startsWith("https://stylo-api.duckdns.org") ||
+    imageUrl.startsWith("https://stylo-api.duckdns.org") ||
     imageUrl.startsWith("data:")
   ) {
     return imageUrl;

@@ -16,7 +16,7 @@ import {
 import userApi from "../api";
 import "./ProductDetails.css";
 
-const BACKEND_URL = "https://api.stylowear.in";
+const BACKEND_URL = "https://stylo-api.duckdns.org";
 
 function getImageUrl(value) {
   if (!value) return "";
