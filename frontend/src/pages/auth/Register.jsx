@@ -1,4 +1,4 @@
-
+```jsx
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import AuthLayout from "../../components/auth/AuthLayout";
@@ -18,6 +18,7 @@ function Register() {
     confirm_password: "",
   });
 
+  const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,11 +32,19 @@ function Register() {
       [name]: value,
     }));
 
+    // Clear only the edited field's error
+    setErrors((prev) => ({
+      ...prev,
+      [name]: "",
+    }));
+
     setError("");
   };
 
   // Frontend validation
   const validateForm = () => {
+    const newErrors = {};
+
     const {
       username,
       first_name,
@@ -50,44 +59,43 @@ function Register() {
     const cleanUsername = username.trim();
 
     if (!cleanUsername) {
-      return "Username is required.";
-    }
-
-    if (cleanUsername.length < 3 || cleanUsername.length > 20) {
-      return "Username must contain 3 to 20 characters.";
-    }
-
-    if (!/^[a-zA-Z0-9_.-]+$/.test(cleanUsername)) {
-      return "Username can contain letters, numbers, dots, hyphens and underscores only.";
+      newErrors.username = "Username is required.";
+    } else if (
+      cleanUsername.length < 3 ||
+      cleanUsername.length > 20
+    ) {
+      newErrors.username =
+        "Username must contain 3 to 20 characters.";
+    } else if (!/^[a-zA-Z0-9_.-]+$/.test(cleanUsername)) {
+      newErrors.username =
+        "Username can contain letters, numbers, dots, hyphens and underscores only.";
     }
 
     // First name validation
     const nameRegex = /^[\p{L}][\p{L}\s'-]*$/u;
 
     if (!first_name.trim()) {
-      return "First name is required.";
-    }
-
-    if (!nameRegex.test(first_name.trim())) {
-      return "Please enter a valid first name.";
+      newErrors.first_name = "First name is required.";
+    } else if (!nameRegex.test(first_name.trim())) {
+      newErrors.first_name = "Please enter a valid first name.";
     }
 
     // Last name validation (optional)
-    if (last_name.trim() && !nameRegex.test(last_name.trim())) {
-      return "Please enter a valid last name.";
+    if (
+      last_name.trim() &&
+      !nameRegex.test(last_name.trim())
+    ) {
+      newErrors.last_name = "Please enter a valid last name.";
     }
 
     // Email validation
     const cleanEmail = email.trim();
-
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!cleanEmail) {
-      return "Email address is required.";
-    }
-
-    if (!emailRegex.test(cleanEmail)) {
-      return "Please enter a valid email address.";
+      newErrors.email = "Email address is required.";
+    } else if (!emailRegex.test(cleanEmail)) {
+      newErrors.email = "Please enter a valid email address.";
     }
 
     // Phone number validation (optional)
@@ -95,37 +103,40 @@ function Register() {
       const cleanPhone = phone_number.replace(/[\s-]/g, "");
 
       if (!/^(\+91)?[6-9]\d{9}$/.test(cleanPhone)) {
-        return "Please enter a valid 10-digit Indian phone number.";
+        newErrors.phone_number =
+          "Please enter a valid 10-digit Indian phone number.";
       }
     }
 
     // Password validation
-    if (password.length < 8) {
-      return "Password must contain at least 8 characters.";
-    }
-
-    if (!/[A-Z]/.test(password)) {
-      return "Password must contain at least one uppercase letter.";
-    }
-
-    if (!/[a-z]/.test(password)) {
-      return "Password must contain at least one lowercase letter.";
-    }
-
-    if (!/[0-9]/.test(password)) {
-      return "Password must contain at least one number.";
+    if (!password) {
+      newErrors.password = "Password is required.";
+    } else if (password.length < 8) {
+      newErrors.password =
+        "Password must contain at least 8 characters.";
+    } else if (!/[A-Z]/.test(password)) {
+      newErrors.password =
+        "Password must contain at least one uppercase letter.";
+    } else if (!/[a-z]/.test(password)) {
+      newErrors.password =
+        "Password must contain at least one lowercase letter.";
+    } else if (!/[0-9]/.test(password)) {
+      newErrors.password =
+        "Password must contain at least one number.";
     }
 
     // Confirm password validation
     if (!confirm_password) {
-      return "Please confirm your password.";
+      newErrors.confirm_password =
+        "Please confirm your password.";
+    } else if (password !== confirm_password) {
+      newErrors.confirm_password =
+        "Passwords do not match.";
     }
 
-    if (password !== confirm_password) {
-      return "Passwords do not match.";
-    }
+    setErrors(newErrors);
 
-    return null;
+    return Object.keys(newErrors).length === 0;
   };
 
   // Format backend errors
@@ -166,10 +177,9 @@ function Register() {
     setError("");
     setSuccess("");
 
-    const validationError = validateForm();
+    const isValid = validateForm();
 
-    if (validationError) {
-      setError(validationError);
+    if (!isValid) {
       return;
     }
 
@@ -226,10 +236,13 @@ function Register() {
       badgeText="NEW MEMBER"
     >
       <div className="register-container">
-        <form onSubmit={handleRegister}>
 
+        <form onSubmit={handleRegister} noValidate>
+
+          {/* Username */}
           <div className="auth-input-group">
             <label htmlFor="username">Username</label>
+
             <div className="auth-input-wrapper">
               <input
                 id="username"
@@ -239,13 +252,18 @@ function Register() {
                 value={formData.username}
                 onChange={handleChange}
                 autoComplete="username"
-                required
               />
             </div>
+
+            {errors.username && (
+              <p className="field-error">{errors.username}</p>
+            )}
           </div>
 
+          {/* First Name */}
           <div className="auth-input-group">
             <label htmlFor="first_name">First Name</label>
+
             <div className="auth-input-wrapper">
               <input
                 id="first_name"
@@ -255,13 +273,20 @@ function Register() {
                 value={formData.first_name}
                 onChange={handleChange}
                 autoComplete="given-name"
-                required
               />
             </div>
+
+            {errors.first_name && (
+              <p className="field-error">{errors.first_name}</p>
+            )}
           </div>
 
+          {/* Last Name */}
           <div className="auth-input-group">
-            <label htmlFor="last_name">Last Name (Optional)</label>
+            <label htmlFor="last_name">
+              Last Name (Optional)
+            </label>
+
             <div className="auth-input-wrapper">
               <input
                 id="last_name"
@@ -273,10 +298,16 @@ function Register() {
                 autoComplete="family-name"
               />
             </div>
+
+            {errors.last_name && (
+              <p className="field-error">{errors.last_name}</p>
+            )}
           </div>
 
+          {/* Email */}
           <div className="auth-input-group">
             <label htmlFor="email">Email Address</label>
+
             <div className="auth-input-wrapper">
               <input
                 id="email"
@@ -286,15 +317,20 @@ function Register() {
                 value={formData.email}
                 onChange={handleChange}
                 autoComplete="email"
-                required
               />
             </div>
+
+            {errors.email && (
+              <p className="field-error">{errors.email}</p>
+            )}
           </div>
 
+          {/* Phone Number */}
           <div className="auth-input-group">
             <label htmlFor="phone_number">
               Phone Number (Optional)
             </label>
+
             <div className="auth-input-wrapper">
               <input
                 id="phone_number"
@@ -306,10 +342,16 @@ function Register() {
                 autoComplete="tel"
               />
             </div>
+
+            {errors.phone_number && (
+              <p className="field-error">{errors.phone_number}</p>
+            )}
           </div>
 
+          {/* Password */}
           <div className="auth-input-group">
             <label htmlFor="password">Password</label>
+
             <div className="auth-input-wrapper">
               <input
                 id="password"
@@ -319,15 +361,20 @@ function Register() {
                 value={formData.password}
                 onChange={handleChange}
                 autoComplete="new-password"
-                required
               />
             </div>
+
+            {errors.password && (
+              <p className="field-error">{errors.password}</p>
+            )}
           </div>
 
+          {/* Confirm Password */}
           <div className="auth-input-group">
             <label htmlFor="confirm_password">
               Confirm Password
             </label>
+
             <div className="auth-input-wrapper">
               <input
                 id="confirm_password"
@@ -337,29 +384,39 @@ function Register() {
                 value={formData.confirm_password}
                 onChange={handleChange}
                 autoComplete="new-password"
-                required
               />
             </div>
+
+            {errors.confirm_password && (
+              <p className="field-error">
+                {errors.confirm_password}
+              </p>
+            )}
           </div>
 
+          {/* Backend Error */}
           {error && (
             <p className="login-error" role="alert">
               {error}
             </p>
           )}
 
+          {/* Success Message */}
           {success && (
             <p className="login-success" role="status">
               {success}
             </p>
           )}
 
+          {/* Submit Button */}
           <button
             type="submit"
             className="btn-dark-green"
             disabled={loading}
           >
-            {loading ? "Creating Account..." : "Create Account →"}
+            {loading
+              ? "Creating Account..."
+              : "Create Account →"}
           </button>
 
         </form>
@@ -368,9 +425,11 @@ function Register() {
           Already have an account?{" "}
           <Link to="/login">Sign In</Link>
         </p>
+
       </div>
     </AuthLayout>
   );
 }
 
 export default Register;
+```
