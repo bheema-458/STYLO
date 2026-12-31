@@ -188,13 +188,13 @@
 }
 /* FIELD VALIDATION ERROR */
 
-.field-error {
-  color: #e53935 !important;
-  font-family: var(--body-font);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
-  margin-top: -3px;
+/* FIELD VALIDATION ERROR */
+.register-container .auth-input-group .field-error {
+  color: #ff0000 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: block !important;
+  margin-top: 5px;
   margin-bottom: 8px;
-  display: block;
+  line-height: 1.5;
 }
